@@ -239,3 +239,13 @@ export const fmtTime = (ts) => {
   const d = ts.toDate ? ts.toDate() : new Date(ts);
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+
+/** 把 Firebase 錯誤轉成看得懂的中文 */
+export function errMsg(err) {
+  const code = err?.code || "";
+  if (code === "permission-denied" || /insufficient permissions/i.test(err?.message))
+    return "沒有權限（若您是管理員，請確認 Firebase 的安全規則已更新為最新版並發布）";
+  if (code === "unavailable") return "無法連線到資料庫，請檢查網路";
+  if (code === "failed-precondition") return "資料庫尚未建立或設定不完整";
+  return err?.message || String(err);
+}

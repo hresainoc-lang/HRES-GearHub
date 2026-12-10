@@ -1,5 +1,6 @@
 import { api, store, isSuper, equipmentById, isAllowedEmail } from "../app.js";
 import {
+  errMsg,
   esc, todayStr, addDays, startKey, isOverdue, STATUS, EQUIP_STATUS, WARN_ICON, openModal,
   toast, confirmDialog, compressImage, downloadFile, toCSV, rangeLabel, $$,
 } from "../utils.js";
@@ -128,7 +129,7 @@ function renderEquipment(ctx, body, editId) {
         toast(e.target.checked ? "已設為需要審核" : "已設為不需審核");
       }
     } catch (err) {
-      toast(`更新失敗：${err.message}`, "error");
+      toast(`更新失敗：${errMsg(err)}`, "error");
     }
   });
   ctx.onChange(draw);
@@ -215,7 +216,7 @@ function openEquipmentForm(eq) {
       close();
       toast("已儲存");
     } catch (err) {
-      toast(`儲存失敗：${err.message}`, "error");
+      toast(`儲存失敗：${errMsg(err)}`, "error");
     }
   });
 }
@@ -276,7 +277,7 @@ async function openImport() {
       el.querySelector("[data-go]").disabled = !!errors.length || !rows.length;
     } catch (err) {
       console.error(err);
-      toast(`讀取檔案失敗：${err.message}`, "error");
+      toast(`讀取檔案失敗：${errMsg(err)}`, "error");
     }
   });
   el.querySelector("[data-go]").addEventListener("click", async (e) => {
@@ -296,7 +297,7 @@ async function openImport() {
       close();
       toast(`匯入完成：${rows.length} 筆`);
     } catch (err) {
-      toast(`匯入失敗：${err.message}`, "error");
+      toast(`匯入失敗：${errMsg(err)}`, "error");
       e.target.disabled = false;
     }
   });
@@ -389,7 +390,7 @@ function renderRecords(ctx, body) {
     try {
       rows = await api.getBookingsByStartRange(from, to);
     } catch (err) {
-      toast(`讀取失敗：${err.message}`, "error");
+      toast(`讀取失敗：${errMsg(err)}`, "error");
       rows = [];
     }
     draw();
@@ -461,7 +462,7 @@ function renderReports(ctx, body) {
       all = await api.getBookingsByStartRange(monthsBack(11) + "-01", month > t.slice(0, 7) ? month + "-31" : t.slice(0, 7) + "-31");
       if (month < monthsBack(11)) all = all.concat(await api.getBookingsByStartRange(month + "-01", month + "-31"));
     } catch (err) {
-      toast(`讀取失敗：${err.message}`, "error");
+      toast(`讀取失敗：${errMsg(err)}`, "error");
     }
     draw();
   };
@@ -514,7 +515,7 @@ function renderAdmins(ctx, body) {
         await api.addAdmin(email, e.target.name.value.trim());
         toast("已新增管理員");
       } catch (err) {
-        toast(`新增失敗：${err.message}`, "error");
+        toast(`新增失敗：${errMsg(err)}`, "error");
       }
     });
     body.querySelectorAll("[data-rm]").forEach((b) =>

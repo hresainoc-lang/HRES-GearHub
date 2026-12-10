@@ -1,5 +1,5 @@
 import { DEMO_MODE, APP_NAME, ALLOWED_DOMAINS, SUPER_ADMINS } from "./config.js";
-import { $, esc, toast } from "./utils.js";
+import { $, esc, toast, errMsg } from "./utils.js";
 
 export const api = DEMO_MODE
   ? await import("./backend-demo.js")
@@ -193,7 +193,7 @@ api.onAuth(async (user) => {
 
   const onErr = (err) => {
     console.error(err);
-    toast(`讀取資料失敗：${err.message}`, "error");
+    toast(`讀取資料失敗：${errMsg(err)}`, "error");
   };
   let shellRole = null;
   const maybeStart = () => {

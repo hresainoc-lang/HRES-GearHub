@@ -1,6 +1,7 @@
 // 多個頁面共用的元件：借用表單、歸還回報、設備圖片
 import { api, store, isAdmin } from "../app.js";
 import {
+  errMsg,
   esc, openModal, toast, todayStr, currentPeriod, periodOptions, findConflicts,
   rangeLabel, startKey, endKey, slotKey, STATUS, isOverdue, WARN_ICON, fmtTime,
   periodEndTime, nowKey, confirmDialog,
@@ -138,7 +139,7 @@ export function openBookingForm(eq, { mode = "reserve", date, period } = {}) {
       toast(eq.requireApproval ? "已送出申請，等待管理員審核" : mode === "instant" ? "借用成功！請到教務處領取" : "預約成功！");
     } catch (err) {
       console.error(err);
-      toast(`送出失敗：${err.message}`, "error");
+      toast(`送出失敗：${errMsg(err)}`, "error");
       btn.disabled = false;
     }
   });
@@ -189,7 +190,7 @@ export function openReturnForm(b, { asAdmin = false } = {}) {
       close();
       toast(asAdmin ? "已確認歸還" : "已送出歸還回報，等待管理員確認");
     } catch (err) {
-      toast(`失敗：${err.message}`, "error");
+      toast(`失敗：${errMsg(err)}`, "error");
     }
   });
 }
@@ -254,7 +255,7 @@ export function bindBookingActions(root, getBooking) {
         toast("已確認借出");
       }
     } catch (err) {
-      toast(`操作失敗：${err.message}`, "error");
+      toast(`操作失敗：${errMsg(err)}`, "error");
     }
   });
 }
