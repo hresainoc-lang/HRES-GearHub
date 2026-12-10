@@ -47,10 +47,24 @@ export async function openBookingForm(eq, { mode = "reserve", date, period } = {
   const init = scan
     ? { startDate: t, startPeriod: cp, endDate: t, endPeriod: latestFreeEnd(eq.id, t, cp) }
     : { startDate: date || t, startPeriod: period ?? (date && date !== t ? 1 : cp), endDate: date || t, endPeriod: period ?? (date && date !== t ? 1 : cp) };
-  // 免填歸還時間但已經放學：改成下一個上課日早自修前歸還
-  if (quick && periodEndTime(t, PERIODS.length - 1) < new Date()) {
-    init.endDate = nextSchoolDay(t);
-    init.endPeriod = 0;
+  // 免填歸還時間：預設學期末歸還；之後若有別人的預約，就到那之前
+  let quickCut = null;
+  if (quick) {
+    const sem = (await api.getSettings("semesters").catch(() => null)) || defaultSemesters();
+    const r = termRanges(sem, t);
+    let endDate = [r.term.end, r.year.end].find((d) => d >= t) || t;
+    let endPeriod = PERIODS.length - 1;
+    if (periodEndTime(endDate, endPeriod) < new Date()) { endDate = nextSchoolDay(t); endPeriod = 0; }
+    const now = slotKey(t, cp);
+    const target = slotKey(endDate, endPeriod);
+    quickCut = store.active
+      .filter((b) => b.equipmentId === eq.id && startKey(b) > now && startKey(b) <= target)
+      .sort((a, b) => startKey(a).localeCompare(startKey(b)))[0] || null;
+    if (quickCut) {
+      if (quickCut.startPeriod > 0) { endDate = quickCut.startDate; endPeriod = quickCut.startPeriod - 1; }
+      else { endDate = prevDay(quickCut.startDate); endPeriod = PERIODS.length - 1; }
+    }
+    Object.assign(init, { endDate, endPeriod });
   }
 
   const { el, close } = openModal(`
@@ -65,7 +79,7 @@ export async function openBookingForm(eq, { mode = "reserve", date, period } = {
       ${quick
         ? `<input type="hidden" name="endDate" value="${init.endDate}"><input type="hidden" name="endPeriod" value="${init.endPeriod}">
            <p class="scan-from">請於 <b>${esc(shortDate(init.endDate))} ${esc(PERIODS[init.endPeriod].name)}結束前（${esc(PERIODS[init.endPeriod].end)}）</b>歸還${
-             init.endDate === t && init.endPeriod < PERIODS.length - 1 ? "<br><small class=\"muted\">之後已有其他老師預約</small>" : ""}</p>`
+             quickCut ? `<br><small class="muted">${esc(shortDate(quickCut.startDate))} ${esc(PERIODS[quickCut.startPeriod].name)}起已有其他老師預約</small>` : ""}</p>`
         : ""}
       ${quick ? "" : `<div class="grid2">
         ${scan ? "" : `<label>開始日期<input type="date" name="startDate" required min="${t}" value="${init.startDate}"></label>
@@ -323,6 +337,12 @@ export async function openPlanForm(eq, kind) {
 function nextSchoolDay(date) {
   const d = parseDate(date);
   do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
+  return toDateStr(d);
+}
+
+function prevDay(date) {
+  const d = parseDate(date);
+  d.setDate(d.getDate() - 1);
   return toDateStr(d);
 }
 

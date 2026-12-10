@@ -661,7 +661,7 @@ async function renderSemester(ctx, body) {
           <label class="switch-row"><input type="checkbox" name="quickScan" ${gen.quickScan ? "checked" : ""}>
             <span><b>老師掃描借出時不用填歸還時間</b><br>
             <small class="muted">開啟後，老師掃 QR Code 只要填姓名、用途，按「借出」即可。
-            系統預設當天放學前（第七節結束）歸還；如果當天稍後已有別人預約，就要在那之前歸還。</small></span></label>
+            系統預設<b>本學期結束</b>前歸還（依下方學期日期）；如果之後已有別人預約，就要在那之前歸還。<br>借出期間其他老師無法預約這台設備，歸還後由管理員掃描確認即可再借。</small></span></label>
         </form>
       </section>
       <section class="card">
