@@ -5,3 +5,4 @@
 - 介面文字使用繁體中文（台灣用語）。
 - 純靜態網站（不需編譯），設定集中在 `js/config.js`；修改超級管理員或網域時，`firestore.rules` 也要同步修改。
 - 修改 `firestore.rules` 後，執行 `tests/` 的安全規則測試。
+- 修改任何 js / css 後，commit 前執行 `python3 scripts/bump-version.py` 更新版本號，避免使用者瀏覽器快取到舊版。
