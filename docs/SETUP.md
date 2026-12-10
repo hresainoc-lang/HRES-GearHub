@@ -1,7 +1,7 @@
 # 上線設定教學（一步一步做）
 
 整個設定大約 30–40 分鐘，**不需要寫程式**，也**不用花錢**（使用 Firebase 免費方案）。
-建議用電腦操作，並用 **hres.noc@hres.chc.edu.tw** 這個帳號登入 Google 來建立 Firebase 專案，
+建議用電腦操作，並用 **hresai.noc@hres.chc.edu.tw** 這個帳號登入 Google 來建立 Firebase 專案，
 以後換人管理比較不會受個人帳號影響。
 
 > 在開始之前，可以先打開網站看看「示範模式」：還沒設定 Firebase 時，網站會自動進入示範模式，
@@ -105,7 +105,7 @@
 
 ## 第 9 步：第一次使用
 
-1. 打開網站，用 **hres.noc@hres.chc.edu.tw** 或 **znxuyz103111@chc.edu.tw** 登入，
+1. 打開網站，用 **hresai.noc@hres.chc.edu.tw** 或 **znxuyz103111@chc.edu.tw** 登入，
    右上角會顯示「超級管理員」，選單多出「管理」。
 2. **設定管理員**：管理 →「管理員」分頁 → 輸入教務處同仁的 email → 新增。
 3. **建立設備清單**（擇一）：

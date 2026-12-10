@@ -6,7 +6,7 @@ const KEY = "gearhub-demo-v1";
 const USER_KEY = "gearhub-demo-user";
 
 export const DEMO_USERS = [
-  { email: "hres.noc@hres.chc.edu.tw", name: "資訊組（超級管理員）" },
+  { email: "hresai.noc@hres.chc.edu.tw", name: "資訊組（超級管理員）" },
   { email: "admin.demo@hres.chc.edu.tw", name: "教務處 陳組長（管理員）" },
   { email: "teacher.wang@hres.chc.edu.tw", name: "王小明 老師" },
   { email: "teacher.lin@chc.edu.tw", name: "林美華 老師" },

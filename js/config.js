@@ -29,7 +29,7 @@ export const ALLOWED_DOMAINS = ["chc.edu.tw", "hres.chc.edu.tw"];
 
 // 5) 超級管理員（若修改，firestore.rules 裡的名單也要一起改）
 export const SUPER_ADMINS = [
-  "hres.noc@hres.chc.edu.tw",
+  "hresai.noc@hres.chc.edu.tw",
   "znxuyz103111@chc.edu.tw",
 ];
 

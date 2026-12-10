@@ -19,7 +19,7 @@ service cloud.firestore {
     // 超級管理員（若修改，js/config.js 也要一起改）
     function isSuper() {
       return isSchool() && myEmail() in [
-        'hres.noc@hres.chc.edu.tw',
+        'hresai.noc@hres.chc.edu.tw',
         'znxuyz103111@chc.edu.tw'
       ];
     }

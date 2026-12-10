@@ -3,7 +3,7 @@ import { doc, setDoc, getDoc, updateDoc, addDoc, collection, deleteDoc } from "f
 import fs from "fs";
 const env = await initializeTestEnvironment({ projectId: "demo-gearhub", firestore: { rules: fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8"), host: "127.0.0.1", port: 8080 } });
 const as = (email, verified = true) => env.authenticatedContext(email, { email, email_verified: verified }).firestore();
-const SUPER = as("hres.noc@hres.chc.edu.tw"), SUPER2 = as("znxuyz103111@chc.edu.tw");
+const SUPER = as("hresai.noc@hres.chc.edu.tw"), SUPER2 = as("znxuyz103111@chc.edu.tw");
 const T = as("teacher@hres.chc.edu.tw"), T2 = as("other@chc.edu.tw"), ADMIN = as("adm@hres.chc.edu.tw");
 const GMAIL = as("x@gmail.com"), FAKE = as("x@evilchc.edu.tw"), OTHER = as("x@abc.chc.edu.tw"), UNVER = as("u@chc.edu.tw", false);
 const anon = env.unauthenticatedContext().firestore();
