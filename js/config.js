@@ -6,12 +6,12 @@
 // 1) Firebase 專案設定：到 Firebase 主控台 → 專案設定 → 一般 → 「您的應用程式」
 //    複製 firebaseConfig 貼到這裡（這些值本來就會公開在網頁上，不是密碼）。
 export const firebaseConfig = {
-  apiKey: "",
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: "",
+  apiKey: "AIzaSyBSjrg0dwFNJPBGL3Xzr2fp_IdP7Bkxco8",
+  authDomain: "hres-gearhub.firebaseapp.com",
+  projectId: "hres-gearhub",
+  storageBucket: "hres-gearhub.firebasestorage.app",
+  messagingSenderId: "384347107213",
+  appId: "1:384347107213:web:79d2bad52e4d1cdd2517c4",
 };
 
 // 2) 示範模式：firebaseConfig 還沒填好時，自動使用瀏覽器內的假資料，
