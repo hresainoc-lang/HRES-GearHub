@@ -94,7 +94,7 @@ function renderShell() {
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32"><rect x="3" y="9" width="26" height="18" rx="4" fill="currentColor" opacity=".18"/><path d="M11 9V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2.2" fill="none"/><rect x="3" y="9" width="26" height="18" rx="4" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M3 16h26" stroke="currentColor" stroke-width="2.2"/><rect x="13" y="14" width="6" height="4" rx="1" fill="currentColor"/></svg>
       </span>
-      <span class="brand-text"><b>和仁國小</b><small>教務處設備借用系統</small></span>
+      <span class="brand-text"><b>和仁國小</b><small>教務處設備借用平台</small></span>
     </a>
     <nav class="nav">
       <a href="#/" data-route=""><i>▦</i><span>設備清單</span></a>
@@ -133,7 +133,7 @@ async function renderLogin(message = "") {
       <div class="login-mark" aria-hidden="true">
         <svg viewBox="0 0 32 32"><rect x="3" y="9" width="26" height="18" rx="4" fill="currentColor" opacity=".18"/><path d="M11 9V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2" stroke="currentColor" stroke-width="2.2" fill="none"/><rect x="3" y="9" width="26" height="18" rx="4" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M3 16h26" stroke="currentColor" stroke-width="2.2"/><rect x="13" y="14" width="6" height="4" rx="1" fill="currentColor"/></svg>
       </div>
-      <h1>和仁國小<br><span>教務處設備借用系統</span></h1>
+      <h1>和仁國小<br><span>教務處設備借用平台</span></h1>
       <p class="muted">請使用學校 Google 帳號登入<br><small>（@chc.edu.tw 或 @hres.chc.edu.tw）</small></p>
       ${message ? `<div class="alert alert-error">${message}</div>` : ""}
       <div id="login-actions"></div>
@@ -161,8 +161,14 @@ async function renderLogin(message = "") {
       try {
         await api.signIn();
       } catch (err) {
-        if (err.code !== "auth/popup-closed-by-user" && err.code !== "auth/cancelled-popup-request")
-          renderLogin(`登入失敗：${esc(err.message)}`);
+        if (err.code === "auth/popup-closed-by-user" || err.code === "auth/cancelled-popup-request") return;
+        const MSG = {
+          "auth/unauthorized-domain": `這個網址（${esc(location.hostname)}）尚未加入 Firebase 的授權網域。<br>請管理員到 Firebase 主控台 → Authentication → 設定 → 授權網域，新增「${esc(location.hostname)}」。`,
+          "auth/popup-blocked": "瀏覽器擋住了登入視窗，請允許此網站開啟彈出式視窗後再試一次。",
+          "auth/operation-not-allowed": "Firebase 尚未啟用 Google 登入，請管理員到 Authentication → 登入方式 啟用 Google。",
+          "auth/network-request-failed": "網路連線失敗，請檢查網路後再試一次。",
+        };
+        renderLogin(MSG[err.code] || `登入失敗：${esc(err.message)}`);
       }
     };
   }

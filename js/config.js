@@ -1,5 +1,5 @@
 // =====================================================================
-//  和仁國小 教務處設備借用系統 — 設定檔
+//  和仁國小 教務處設備借用平台 — 設定檔
 //  ※ 一般只需要修改這個檔案。修改後 push 到 GitHub 即可生效。
 // =====================================================================
 
@@ -21,8 +21,8 @@ export const DEMO_MODE =
   !firebaseConfig.apiKey || new URLSearchParams(location.search).has("demo");
 
 // 3) 系統名稱
-export const APP_NAME = "和仁國小 教務處設備借用系統";
-export const APP_SHORT_NAME = "設備借用系統";
+export const APP_NAME = "和仁國小 教務處設備借用平台";
+export const APP_SHORT_NAME = "設備借用平台";
 
 // 4) 允許登入的 email 網域（若修改，firestore.rules 裡的網域也要一起改）
 export const ALLOWED_DOMAINS = ["chc.edu.tw", "hres.chc.edu.tw"];

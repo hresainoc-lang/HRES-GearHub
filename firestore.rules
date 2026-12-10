@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// 和仁國小 教務處設備借用系統 — Firestore 安全規則
+// 和仁國小 教務處設備借用平台 — Firestore 安全規則
 // 部署方式：Firebase 主控台 → Firestore Database → 規則 → 整段貼上 → 發布
 service cloud.firestore {
   match /databases/{database}/documents {
