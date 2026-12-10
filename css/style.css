@@ -400,3 +400,12 @@ table { border-collapse: collapse; width: 100%; }
 details.conflict { margin-top: 8px; }
 details.conflict summary { cursor: pointer; font-weight: 600; }
 .tag-plan { background: var(--approved-bg); color: var(--approved-fg); }
+/* iPhone：日期欄位不要超出畫面 */
+.form input[type="date"] { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+@supports (-webkit-touch-callout: none) {
+  .form input[type="date"] { -webkit-appearance: none; display: block; min-height: 46px; }
+  .form input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+}
+.form .grid2 > label { min-width: 0; }
+.form label.switch-row { flex-direction: row; align-items: flex-start; gap: 12px; cursor: pointer; font-weight: 400; color: var(--ink); }
+.switch-row input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--primary); }

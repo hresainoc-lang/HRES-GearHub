@@ -5,14 +5,14 @@ import {
   toast, confirmDialog, compressImage, downloadFile, toCSV, rangeLabel, $$, defaultSemesters, termRanges, shortDate,
 } from "../utils.js";
 import { DEFAULT_CATEGORIES, SUPER_ADMINS, PERIODS, APP_NAME } from "../config.js";
-import { bookingCard, bindBookingActions, equipmentImage, collapseSeries } from "./shared.js";
+import { bookingCard, bindBookingActions, equipmentImage, collapseSeries, clearSettingsCache } from "./shared.js";
 
 const TABS = [
   ["todo", "待處理"],
   ["equipment", "設備管理"],
   ["records", "借用紀錄"],
   ["reports", "統計報表"],
-  ["semester", "學期設定"],
+  ["semester", "設定"],
   ["admins", "管理員"],
 ];
 
@@ -643,14 +643,27 @@ function renderAdmins(ctx, body) {
   draw();
 }
 
-// ======================= 學期設定 =======================
+// ======================= 設定（現場借出、學期日期） =======================
 async function renderSemester(ctx, body) {
   body.innerHTML = `<div class="loading">載入中…</div>`;
-  const saved = await api.getSettings("semesters").catch(() => null);
+  const [saved, general] = await Promise.all([
+    api.getSettings("semesters").catch(() => null),
+    api.getSettings("general").catch(() => null),
+  ]);
   const sem = saved || defaultSemesters();
+  const gen = { quickScan: false, ...(general || {}) };
   const draw = () => {
     const r = termRanges(sem);
     body.innerHTML = `
+      <section class="card">
+        <h2>現場借出</h2>
+        <form class="form gen-form">
+          <label class="switch-row"><input type="checkbox" name="quickScan" ${gen.quickScan ? "checked" : ""}>
+            <span><b>老師掃描借出時不用填歸還時間</b><br>
+            <small class="muted">開啟後，老師掃 QR Code 只要填姓名、用途，按「借出」即可。
+            系統預設當天放學前（第七節結束）歸還；如果當天稍後已有別人預約，就要在那之前歸還。</small></span></label>
+        </form>
+      </section>
       <section class="card">
         <h2>學期日期</h2>
         <p class="hint">老師選「每週固定」或「長期借用」時，「本學期」「本學年」會用這裡的日期。每學年開始前請更新。
@@ -667,7 +680,21 @@ async function renderSemester(ctx, body) {
           <div class="modal-actions"><button class="btn btn-primary">儲存</button></div>
         </form>
       </section>`;
-    body.querySelector("form").addEventListener("submit", async (e) => {
+    body.querySelector(".gen-form [name=quickScan]").addEventListener("change", async (e) => {
+      const cb = e.target;
+      cb.disabled = true;
+      try {
+        await api.saveSettings("general", { ...gen, quickScan: cb.checked });
+        gen.quickScan = cb.checked;
+        clearSettingsCache();
+        toast(cb.checked ? "已開啟：掃描借出不用填歸還時間" : "已關閉：掃描借出需填預計歸還時間");
+      } catch (err) {
+        cb.checked = gen.quickScan;
+        toast(`儲存失敗：${errMsg(err)}`, "error");
+      }
+      cb.disabled = false;
+    });
+    body.querySelector(".sem-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target;
       const data = { yearLabel: f.yearLabel.value.trim(), s1Start: f.s1Start.value, s1End: f.s1End.value, s2Start: f.s2Start.value, s2End: f.s2End.value };

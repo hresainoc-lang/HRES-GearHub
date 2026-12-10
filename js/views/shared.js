@@ -4,7 +4,7 @@ import {
   errMsg,
   esc, openModal, toast, todayStr, currentPeriod, periodOptions, findConflicts,
   rangeLabel, startKey, endKey, slotKey, STATUS, isOverdue, WARN_ICON, fmtTime,
-  periodEndTime, nowKey, confirmDialog, shortDate, defaultSemesters, termRanges, datesByWeekday, parseDate,
+  periodEndTime, nowKey, confirmDialog, shortDate, defaultSemesters, termRanges, datesByWeekday, parseDate, toDateStr,
 } from "../utils.js";
 import { PERIODS } from "../config.js";
 
@@ -27,18 +27,31 @@ export const statusPill = (b) => {
   return `<span class="pill ${s.cls}">${s.label}</span>`;
 };
 
+// 系統設定（快取，管理員修改後清除）
+let generalCache = null;
+export const getGeneralSettings = () =>
+  (generalCache ||= api.getSettings("general").then((v) => ({ quickScan: false, ...(v || {}) })).catch(() => ({ quickScan: false })));
+export const clearSettingsCache = () => { generalCache = null; };
+
 /**
  * 借用表單
  * @param eq 設備
  * @param opts.mode "reserve"（網站上事先預約）| "scan"（現場掃 QR Code 直接借出）
  */
-export function openBookingForm(eq, { mode = "reserve", date, period } = {}) {
+export async function openBookingForm(eq, { mode = "reserve", date, period } = {}) {
+  const scan = mode === "scan";
+  // 掃描借出：管理員可設定「不用填歸還時間」
+  const quick = scan && (await getGeneralSettings()).quickScan;
   const t = todayStr();
   const cp = currentPeriod();
-  const scan = mode === "scan";
   const init = scan
     ? { startDate: t, startPeriod: cp, endDate: t, endPeriod: latestFreeEnd(eq.id, t, cp) }
     : { startDate: date || t, startPeriod: period ?? (date && date !== t ? 1 : cp), endDate: date || t, endPeriod: period ?? (date && date !== t ? 1 : cp) };
+  // 免填歸還時間但已經放學：改成下一個上課日早自修前歸還
+  if (quick && periodEndTime(t, PERIODS.length - 1) < new Date()) {
+    init.endDate = nextSchoolDay(t);
+    init.endPeriod = 0;
+  }
 
   const { el, close } = openModal(`
     <h2>${scan ? "借出設備" : "預約借用"}</h2>
@@ -49,12 +62,17 @@ export function openBookingForm(eq, { mode = "reserve", date, period } = {}) {
         ? `<p class="scan-from">借出時間：<b>${esc(shortDate(t))} ${esc(PERIODS[cp].name)}</b>（現在）</p>
            <input type="hidden" name="startDate" value="${t}"><input type="hidden" name="startPeriod" value="${cp}">`
         : ""}
-      <div class="grid2">
+      ${quick
+        ? `<input type="hidden" name="endDate" value="${init.endDate}"><input type="hidden" name="endPeriod" value="${init.endPeriod}">
+           <p class="scan-from">請於 <b>${esc(shortDate(init.endDate))} ${esc(PERIODS[init.endPeriod].name)}結束前（${esc(PERIODS[init.endPeriod].end)}）</b>歸還${
+             init.endDate === t && init.endPeriod < PERIODS.length - 1 ? "<br><small class=\"muted\">之後已有其他老師預約</small>" : ""}</p>`
+        : ""}
+      ${quick ? "" : `<div class="grid2">
         ${scan ? "" : `<label>開始日期<input type="date" name="startDate" required min="${t}" value="${init.startDate}"></label>
         <label>開始節次<select name="startPeriod">${periodOptions(init.startPeriod)}</select></label>`}
         <label>${scan ? "預計歸還日期" : "歸還日期"}<input type="date" name="endDate" required min="${t}" value="${init.endDate}"></label>
         <label>${scan ? "預計歸還節次" : "歸還節次"}<select name="endPeriod">${periodOptions(init.endPeriod)}</select></label>
-      </div>
+      </div>`}
       <label>借用人姓名<input name="borrowerName" required maxlength="30" value="${esc(store.user.name.replace(/\s*(老師|（.*）)$/, ""))}"></label>
       <label>用途<input name="purpose" required maxlength="100" placeholder="例如：五年三班 自然課分組活動"></label>
       <div class="conflict" hidden></div>
@@ -299,6 +317,13 @@ export async function openPlanForm(eq, kind) {
       btn.disabled = false;
     }
   });
+}
+
+/** 下一個上課日（略過週六日） */
+function nextSchoolDay(date) {
+  const d = parseDate(date);
+  do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
+  return toDateStr(d);
 }
 
 /** 從某時段開始，往後最多到當天最後一節，且不碰到其他人的預約 */
