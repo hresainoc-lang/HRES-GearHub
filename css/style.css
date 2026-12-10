@@ -380,3 +380,5 @@ table { border-collapse: collapse; width: 100%; }
 @media (max-width: 860px) { #toasts { bottom: calc(90px + env(safe-area-inset-bottom)); } }
 .gsi-btn { display: flex; justify-content: center; min-height: 44px; align-items: center; margin-top: 8px; }
 .login-card .alert { text-align: left; font-size: .9rem; }
+.alert.inapp { display: flex; flex-direction: column; gap: 8px; }
+.alert.inapp .btn { margin: 4px 0 0; color: #fff; text-decoration: none; }

@@ -316,7 +316,9 @@ function loadQR() {
   });
   return qrLib;
 }
-export const scanUrl = (id) => `${location.origin}${location.pathname}${location.search}#/scan/${id}`;
+// 加上 openExternalBrowser=1：用 LINE 掃描時會自動改用手機瀏覽器開啟
+export const scanUrl = (id) =>
+  `${location.origin}${location.pathname}?${new URLSearchParams(location.search).has("demo") ? "demo=1&" : ""}openExternalBrowser=1#/scan/${id}`;
 
 async function printQR(list) {
   if (!list.length) return toast("沒有設備", "error");

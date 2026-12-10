@@ -1,5 +1,9 @@
 import { DEMO_MODE, APP_NAME, ALLOWED_DOMAINS, SUPER_ADMINS, GOOGLE_CLIENT_ID } from "./config.js";
 import { $, esc, toast, errMsg } from "./utils.js";
+import { IN_APP, IS_IOS, externalUrl, escapeInAppBrowser, restoreGoto } from "./inapp.js";
+
+restoreGoto();
+escapeInAppBrowser();
 
 export const api = DEMO_MODE
   ? await import("./backend-demo.js")
@@ -170,7 +174,6 @@ const loginError = (err) => {
 };
 
 /** LINE、Facebook 等 App 內建瀏覽器，Google 不允許在裡面登入 */
-const IN_APP = /Line\/|FBAN|FBAV|Instagram|MicroMessenger|; wv\)/i.test(navigator.userAgent);
 
 let gsiLoading;
 const loadGsi = () =>
@@ -184,7 +187,12 @@ const loadGsi = () =>
 
 function renderGoogleLogin(box) {
   box.innerHTML = `
-    ${IN_APP ? `<div class="alert">您正在 App 內建的瀏覽器中，Google 不允許在這裡登入。<br>請點右上角「⋯」選擇「<b>以瀏覽器開啟</b>」（Safari 或 Chrome）。</div>` : ""}
+    ${IN_APP ? `<div class="alert inapp">
+        <b>請改用${IS_IOS ? " Safari" : " Chrome"} 開啟</b><br>
+        您正在 App 內建的瀏覽器中，Google 不允許在這裡登入。
+        <a class="btn btn-primary btn-block" href="${esc(externalUrl())}">用${IS_IOS ? " Safari" : "瀏覽器"}開啟</a>
+        <small>若按了沒反應，請點畫面右上角或下方的「⋯」或分享圖示，選擇「以瀏覽器開啟」/「在 Safari 中打開」。</small>
+      </div>` : ""}
     <div id="gsi-btn" class="gsi-btn"></div>
     <p class="tiny muted"><button class="link" id="alt-login">無法登入？改用另一種登入方式</button></p>`;
   const popupLogin = async () => {
