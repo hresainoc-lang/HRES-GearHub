@@ -103,6 +103,28 @@
 2. 左側「**授權網域（Authorized domains）**」→ 按「新增網域」。
 3. 輸入：`hresainoc-lang.github.io`（不要加 https:// 和後面的路徑）→ 新增。
 
+## 第 8-1 步：設定 Google 登入按鈕（讓 iPhone 也能登入）
+
+iPhone 的 Safari / Chrome 會阻擋跨網域的登入暫存，若只用 Firebase 預設的登入方式，可能出現
+「Unable to process request due to missing initial state」並一直跳回登入畫面。
+改用 Google 官方登入按鈕即可解決，需要兩個設定：
+
+**A. 取得網頁用戶端 ID**
+
+1. Firebase 主控台 → **Authentication** → **登入方式（Sign-in method）** → 點「**Google**」。
+2. 展開「**網頁 SDK 設定（Web SDK configuration）**」。
+3. 複製「**網頁用戶端 ID（Web client ID）**」，格式像
+   `384347107213-xxxxxxxxxxxx.apps.googleusercontent.com`。
+4. 到 GitHub 編輯 `js/config.js`，貼到 `GOOGLE_CLIENT_ID = ""` 的雙引號裡 → Commit。
+
+**B. 允許網站使用這個用戶端 ID**
+
+1. 打開 <https://console.cloud.google.com/apis/credentials> ，上方專案選 **hres-gearhub**。
+2. 在「OAuth 2.0 用戶端 ID」找到「**Web client (auto created by Google Service)**」，點進去。
+3. 「已授權的 JavaScript 來源」→「新增 URI」→ 輸入 `https://hresainoc-lang.github.io`
+   （不要加結尾的斜線和 /HRES-GearHub）。
+4. 按「**儲存**」。生效可能需要幾分鐘到幾小時。
+
 ## 第 9 步：第一次使用
 
 1. 打開網站，用 **hresai.noc@hres.chc.edu.tw** 或 **znxuyz103111@chc.edu.tw** 登入，

@@ -4,6 +4,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithCredential,
   signOut as fbSignOut,
   onAuthStateChanged,
   connectAuthEmulator,
@@ -53,7 +54,13 @@ export async function signIn() {
   provider.setCustomParameters({ prompt: "select_account" });
   await signInWithPopup(auth, provider);
 }
-export const signOut = () => fbSignOut(auth);
+/** 用 Google Identity Services 取得的 ID Token 登入（手機瀏覽器較穩定） */
+export const signInWithIdToken = (idToken) =>
+  signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+export const signOut = () => {
+  window.google?.accounts?.id?.disableAutoSelect?.();
+  return fbSignOut(auth);
+};
 
 // ---------- 管理員 ----------
 export const watchAdmins = (cb, onErr) =>

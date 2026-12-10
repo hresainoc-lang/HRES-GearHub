@@ -14,6 +14,11 @@ export const firebaseConfig = {
   appId: "1:384347107213:web:79d2bad52e4d1cdd2517c4",
 };
 
+// 1-1) Google 登入用戶端 ID（讓 iPhone / 手機瀏覽器也能順利登入）
+//      Firebase 主控台 → Authentication → 登入方式 → Google → 展開「網頁 SDK 設定」→ 複製「網頁用戶端 ID」
+//      格式像：384347107213-xxxxxxxx.apps.googleusercontent.com
+export const GOOGLE_CLIENT_ID = "";
+
 // 2) 示範模式：firebaseConfig 還沒填好時，自動使用瀏覽器內的假資料，
 //    讓你先試用介面（資料只存在你自己的瀏覽器）。
 //    也可以在網址後面加上 ?demo=1 強制進入示範模式。
