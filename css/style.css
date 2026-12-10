@@ -382,3 +382,21 @@ table { border-collapse: collapse; width: 100%; }
 .login-card .alert { text-align: left; font-size: .9rem; }
 .alert.inapp { display: flex; flex-direction: column; gap: 8px; }
 .alert.inapp .btn { margin: 4px 0 0; color: #fff; text-decoration: none; }
+.seg3 { grid-template-columns: repeat(3, 1fr); margin-bottom: 4px; }
+.weekdays { border: 0; padding: 0; margin: 0; display: flex; gap: 8px; flex-wrap: wrap; }
+.weekdays legend { font-weight: 600; font-size: .92rem; color: var(--ink-2); margin-bottom: 6px; }
+.wd input { position: absolute; opacity: 0; }
+.wd span { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line); font-weight: 700; cursor: pointer; background: #fff; }
+.wd input:checked + span { background: var(--primary); border-color: var(--primary); color: #fff; }
+.wd input:focus-visible + span { outline: 2px solid var(--primary-2); outline-offset: 1px; }
+.ranges .radio-card { padding: 10px; font-size: .92rem; min-width: 0; }
+.ranges .radio-card span { white-space: nowrap; }
+@media (max-width: 520px) {
+  .ranges { flex-direction: column; gap: 8px; }
+  .ranges .radio-card span br { display: none; }
+  .ranges .radio-card small { margin-left: 8px; }
+}
+.plan-ok { background: var(--borrowed-bg); color: var(--borrowed-fg); padding: 10px 14px; border-radius: 10px; font-weight: 600; }
+details.conflict { margin-top: 8px; }
+details.conflict summary { cursor: pointer; font-weight: 600; }
+.tag-plan { background: var(--approved-bg); color: var(--approved-fg); }

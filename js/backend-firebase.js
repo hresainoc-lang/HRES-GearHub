@@ -18,6 +18,7 @@ import {
   updateDoc,
   deleteDoc,
   getDocs,
+  getDoc,
   onSnapshot,
   query,
   where,
@@ -132,6 +133,29 @@ export async function createBooking(data) {
   });
   return ref.id;
 }
+
+/** 一次建立多筆借用（每週固定預約）。安全規則每批最多 20 次讀取，所以 10 筆一批 */
+export async function createBookings(items) {
+  const ids = [];
+  for (let i = 0; i < items.length; i += 10) {
+    const batch = writeBatch(db);
+    items.slice(i, i + 10).forEach((it) => {
+      const ref = doc(collection(db, "bookings"));
+      ids.push(ref.id);
+      batch.set(ref, { ...it, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    });
+    await batch.commit();
+  }
+  return ids;
+}
+
+// ---------- 系統設定（學期） ----------
+export async function getSettings(key) {
+  const snap = await getDoc(doc(db, "settings", key));
+  return snap.exists() ? snap.data() : null;
+}
+export const saveSettings = (key, data) =>
+  setDoc(doc(db, "settings", key), { ...data, updatedAt: serverTimestamp() });
 
 /** patch 內的 "*At" 欄位若為 true，會寫入伺服器時間 */
 export function updateBooking(id, patch) {

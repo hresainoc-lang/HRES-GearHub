@@ -4,7 +4,7 @@ import {
   errMsg,
   esc, openModal, toast, todayStr, currentPeriod, periodOptions, findConflicts,
   rangeLabel, startKey, endKey, slotKey, STATUS, isOverdue, WARN_ICON, fmtTime,
-  periodEndTime, nowKey, confirmDialog, shortDate,
+  periodEndTime, nowKey, confirmDialog, shortDate, defaultSemesters, termRanges, datesByWeekday, parseDate,
 } from "../utils.js";
 import { PERIODS } from "../config.js";
 
@@ -43,6 +43,7 @@ export function openBookingForm(eq, { mode = "reserve", date, period } = {}) {
   const { el, close } = openModal(`
     <h2>${scan ? "借出設備" : "預約借用"}</h2>
     <p class="modal-sub">${esc(eq.name)} <span class="code">${esc(eq.code)}</span></p>
+    ${scan ? "" : planSeg("once")}
     <form class="form" novalidate>
       ${scan
         ? `<p class="scan-from">借出時間：<b>${esc(shortDate(t))} ${esc(PERIODS[cp].name)}</b>（現在）</p>
@@ -66,6 +67,7 @@ export function openBookingForm(eq, { mode = "reserve", date, period } = {}) {
       </div>
     </form>`);
 
+  bindPlanSeg(el, eq, close);
   const form = el.querySelector("form");
   const box = el.querySelector(".conflict");
   const read = () => ({
@@ -136,6 +138,161 @@ export function openBookingForm(eq, { mode = "reserve", date, period } = {}) {
       });
       close();
       toast(scan ? "借出成功！歸還時請交給管理員掃描確認" : eq.requireApproval ? "已送出預約申請，等待管理員審核" : "預約成功！");
+    } catch (err) {
+      console.error(err);
+      toast(`送出失敗：${errMsg(err)}`, "error");
+      btn.disabled = false;
+    }
+  });
+}
+
+// ---------- 每週固定 / 長期借用 ----------
+const planSeg = (kind) => `<div class="seg seg3" role="tablist">
+    <button type="button" data-plan="once" class="${kind === "once" ? "on" : ""}">單次預約</button>
+    <button type="button" data-plan="weekly" class="${kind === "weekly" ? "on" : ""}">每週固定</button>
+    <button type="button" data-plan="long" class="${kind === "long" ? "on" : ""}">長期借用</button>
+  </div>`;
+function bindPlanSeg(el, eq, close) {
+  el.querySelectorAll("[data-plan]").forEach((b) =>
+    b.addEventListener("click", () => {
+      if (b.classList.contains("on")) return;
+      close();
+      if (b.dataset.plan === "once") openBookingForm(eq, { mode: "reserve" });
+      else openPlanForm(eq, b.dataset.plan);
+    })
+  );
+}
+
+const WEEKDAYS = [[1, "一"], [2, "二"], [3, "三"], [4, "四"], [5, "五"]];
+const newSeriesId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+export async function openPlanForm(eq, kind) {
+  const sem = (await api.getSettings("semesters").catch(() => null)) || defaultSemesters();
+  const t = todayStr();
+  const cp = currentPeriod();
+  const ranges = termRanges(sem, t);
+  const weekly = kind === "weekly";
+  const todayWd = parseDate(t).getDay();
+
+  const { el, close } = openModal(`
+    <h2>${weekly ? "每週固定預約" : "長期借用"}</h2>
+    <p class="modal-sub">${esc(eq.name)} <span class="code">${esc(eq.code)}</span></p>
+    ${planSeg(kind)}
+    <form class="form" novalidate>
+      ${weekly
+        ? `<fieldset class="weekdays"><legend>每週</legend>${WEEKDAYS.map(([v, l]) =>
+            `<label class="wd"><input type="checkbox" name="wd" value="${v}" ${v === todayWd ? "checked" : ""}><span>${l}</span></label>`).join("")}</fieldset>
+           <div class="grid2">
+             <label>開始節次<select name="startPeriod">${periodOptions(1)}</select></label>
+             <label>結束節次<select name="endPeriod">${periodOptions(1)}</select></label>
+           </div>`
+        : `<div class="grid2">
+             <label>開始日期<input type="date" name="startDate" min="${t}" value="${t}"></label>
+             <label>開始節次<select name="startPeriod">${periodOptions(cp)}</select></label>
+           </div>`}
+      <fieldset class="radio-row ranges">
+        <legend>${weekly ? "期間" : "借到"}</legend>
+        <label class="radio-card"><input type="radio" name="range" value="term" checked><span>本學期<br><small class="muted">至 ${esc(shortDate(ranges.term.end))}</small></span></label>
+        <label class="radio-card"><input type="radio" name="range" value="year"><span>本學年<br><small class="muted">至 ${esc(shortDate(ranges.year.end))}</small></span></label>
+        <label class="radio-card"><input type="radio" name="range" value="custom"><span>自訂<br><small class="muted">選擇結束日</small></span></label>
+      </fieldset>
+      <label class="custom-end" hidden>結束日期<input type="date" name="customEnd" min="${t}" value="${ranges.term.end}"></label>
+      <label>借用人姓名<input name="borrowerName" required maxlength="30" value="${esc(store.user.name.replace(/\s*(老師|（.*）)$/, ""))}"></label>
+      <label>用途<input name="purpose" required maxlength="100" placeholder="${weekly ? "例如：五年三班 每週資訊課" : "例如：本學期班級教學使用"}"></label>
+      <div class="plan-preview"></div>
+      <p class="hint">${eq.requireApproval ? "此設備需要管理員審核，核准後才算預約成功。" : ""}${weekly
+        ? "每次使用時到現場掃描設備 QR Code 領取，用完交給管理員掃描歸還。"
+        : "開始當天到現場掃描設備 QR Code 領取；長期借用期間其他人無法預約，期滿請交給管理員掃描歸還。"}</p>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>取消</button>
+        <button class="btn btn-primary" type="submit">送出預約</button>
+      </div>
+    </form>`);
+  bindPlanSeg(el, eq, close);
+  const form = el.querySelector("form");
+  const preview = el.querySelector(".plan-preview");
+  const btn = form.querySelector("[type=submit]");
+
+  const endDate = () =>
+    form.range.value === "custom" ? form.customEnd.value : ranges[form.range.value].end;
+  const lastP = PERIODS.length - 1;
+
+  /** 依表單算出要建立的借用，以及衝突的部分 */
+  const compute = (bookings = store.active) => {
+    const end = endDate();
+    if (!end) return { error: "請選擇結束日期" };
+    if (weekly) {
+      const wds = [...form.querySelectorAll("[name=wd]:checked")].map((x) => Number(x.value));
+      const sp = Number(form.startPeriod.value), ep = Number(form.endPeriod.value);
+      if (!wds.length) return { error: "請至少勾選一天" };
+      if (ep < sp) return { error: "結束節次不能早於開始節次" };
+      // 本學期／本學年從該期間開始日（已過則從今天）；自訂從今天
+      const from = form.range.value === "custom" ? t : ranges[form.range.value].start;
+      const items = datesByWeekday(from, end, wds)
+        .map((d) => ({ equipmentId: eq.id, startDate: d, startPeriod: sp, endDate: d, endPeriod: ep }))
+        .filter((c) => periodEndTime(c.endDate, c.endPeriod) > new Date());
+      const ok = [], bad = [];
+      items.forEach((c) => (findConflicts(c, bookings).length ? bad : ok).push(c));
+      const label = `每週${wds.map((w) => "日一二三四五六"[w]).join("、")} ${PERIODS[sp].name}${ep !== sp ? `～${PERIODS[ep].name}` : ""}`;
+      return { ok, bad, label: `${label}（至 ${shortDate(end)}）` };
+    }
+    const c = { equipmentId: eq.id, startDate: form.startDate.value, startPeriod: Number(form.startPeriod.value), endDate: end, endPeriod: lastP };
+    if (!c.startDate) return { error: "請選擇開始日期" };
+    if (startKey(c) > endKey(c)) return { error: "結束日期不能早於開始日期" };
+    const conflicts = findConflicts(c, bookings);
+    return { ok: conflicts.length ? [] : [c], bad: conflicts, long: true, label: `長期借用（至 ${shortDate(end)}）` };
+  };
+
+  const draw = () => {
+    el.querySelector(".custom-end").hidden = form.range.value !== "custom";
+    const r = compute();
+    if (r.error) {
+      preview.innerHTML = `<div class="conflict">${esc(r.error)}</div>`;
+      btn.disabled = true;
+      return r;
+    }
+    if (r.long) {
+      preview.innerHTML = r.bad.length
+        ? `<div class="conflict">這段期間已有其他預約或借用，無法長期借用：<br>${r.bad.slice(0, 6).map((b) => `・${esc(rangeLabel(b))}　${esc(b.borrowerName)}`).join("<br>")}${r.bad.length > 6 ? `<br>…等 ${r.bad.length} 筆` : ""}</div>`
+        : `<div class="plan-ok">✔ ${esc(rangeLabel(r.ok[0]))}</div>`;
+    } else {
+      preview.innerHTML = `<div class="plan-ok">✔ ${esc(r.label)}，共 <b>${r.ok.length}</b> 次</div>${r.bad.length
+        ? `<details class="conflict"><summary>${r.bad.length} 次已被他人預約，將會略過（點此查看）</summary>${r.bad.map((c) => `・${esc(shortDate(c.startDate))}`).join("　")}</details>`
+        : ""}`;
+    }
+    btn.disabled = !r.ok.length;
+    return r;
+  };
+  form.addEventListener("change", draw);
+  draw();
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = form.borrowerName.value.trim(), purpose = form.purpose.value.trim();
+    if (!name || !purpose) return toast("請填寫借用人姓名與用途", "error");
+    btn.disabled = true;
+    try {
+      const fresh = await api.getBookingsForEquipment(eq.id);
+      const r = compute(fresh);
+      if (r.error || !r.ok.length) {
+        draw();
+        return toast("這段期間已經被預約，請重新選擇", "error");
+      }
+      const base = {
+        equipmentName: eq.name, equipmentCode: eq.code || "",
+        userEmail: store.user.email, userName: store.user.name,
+        borrowerName: name, purpose, type: "reserve",
+        status: eq.requireApproval ? "pending" : "approved",
+        seriesLabel: r.label,
+      };
+      if (r.long) {
+        await api.createBooking({ ...base, ...r.ok[0], longTerm: true });
+      } else {
+        const sid = newSeriesId();
+        await api.createBookings(r.ok.map((c) => ({ ...base, ...c, seriesId: sid })));
+      }
+      close();
+      toast(r.long ? "長期借用預約完成！" : `已預約 ${r.ok.length} 次${r.bad.length ? `（略過 ${r.bad.length} 次衝突）` : ""}`);
     } catch (err) {
       console.error(err);
       toast(`送出失敗：${errMsg(err)}`, "error");
@@ -232,20 +389,24 @@ export function openReturnForm(b, { asAdmin = false } = {}) {
 export function bookingCard(b, { admin = false } = {}) {
   const mine = b.userEmail === store.user.email;
   const acts = [];
+  const seriesLeft = b.seriesId ? store.active.filter((x) => x.seriesId === b.seriesId && ["pending", "approved"].includes(x.status)).length : 0;
   if (admin) {
     if (b.status === "pending") acts.push(["approve", "核准", "btn-primary"], ["reject", "不核准", "btn-danger-ghost"]);
     if (b.status === "approved") acts.push(["checkout", "代為借出", "btn-ghost"]);
     if (b.status === "borrowed") acts.push(["admin-return", "確認歸還", "btn-primary"]);
     if (b.status === "returning") acts.push(["admin-return", "確認歸還", "btn-primary"]);
-    if (["pending", "approved"].includes(b.status)) acts.push(["admin-cancel", "取消預約", "btn-danger-ghost"]);
+    if (["pending", "approved"].includes(b.status)) acts.push(["admin-cancel", seriesLeft > 1 ? "取消這次" : "取消預約", "btn-danger-ghost"]);
+    if (seriesLeft > 1 && ["pending", "approved"].includes(b.status)) acts.push(["admin-cancel-series", `取消剩餘 ${seriesLeft} 次`, "btn-danger-ghost"]);
   } else if (mine) {
-    if (["pending", "approved"].includes(b.status)) acts.push(["cancel", "取消預約", "btn-ghost"]);
+    if (["pending", "approved"].includes(b.status)) acts.push(["cancel", seriesLeft > 1 ? "取消這次" : "取消預約", "btn-ghost"]);
+    if (seriesLeft > 1 && ["pending", "approved"].includes(b.status)) acts.push(["cancel-series", `取消剩餘 ${seriesLeft} 次`, "btn-ghost"]);
   }
   const overdue = isOverdue(b);
   return `<article class="bcard ${overdue ? "is-overdue" : ""}" data-id="${b.id}">
     <div class="bcard-main">
       <div class="bcard-title"><a href="#/item/${b.equipmentId}">${esc(b.equipmentName)}</a> <span class="code">${esc(b.equipmentCode)}</span> ${statusPill(b)}</div>
       <div class="bcard-when">${esc(rangeLabel(b, { withTime: true }))}${b.type === "scan" || b.type === "instant" ? ` <span class="tag">現場借用</span>` : ""}</div>
+      ${b.seriesLabel ? `<div class="bcard-meta"><span class="tag tag-plan">${b.longTerm ? "長期" : "每週"}</span> ${esc(b.seriesLabel)}${seriesLeft > 1 ? `・還有 ${seriesLeft} 次` : ""}</div>` : ""}
       <div class="bcard-meta">${esc(b.borrowerName)}${admin ? ` <span class="muted">(${esc(b.userEmail)})</span>` : ""}・${esc(b.purpose)}</div>
       ${b.returnCondition ? `<div class="bcard-meta">歸還狀況：${b.returnCondition === "damaged" ? `<b class="danger">損壞</b> ${esc(b.damageNote)}` : "正常"}</div>` : ""}
       ${b.rejectReason ? `<div class="bcard-meta">未核准原因：${esc(b.rejectReason)}</div>` : ""}
@@ -271,6 +432,19 @@ export function bindBookingActions(root, getBooking) {
         if (!(await confirmDialog(`確定取消「${b.equipmentName}」${rangeLabel(b)} 的借用？`, { okText: "取消借用", danger: true }))) return;
         await api.updateBooking(b.id, { status: "cancelled", cancelledAt: true, cancelledBy: store.user.email });
         toast("已取消");
+      } else if (act === "cancel-series" || (act === "admin-cancel-series" && isAdmin())) {
+        const rest = store.active.filter((x) => x.seriesId === b.seriesId && ["pending", "approved"].includes(x.status));
+        let reason = "";
+        if (act === "admin-cancel-series") {
+          reason = prompt(`取消「${b.borrowerName}」${b.seriesLabel} 剩餘的 ${rest.length} 次預約。\n請輸入取消原因（會顯示給老師看）：`, "");
+          if (reason === null) return;
+        } else if (!(await confirmDialog(`確定取消「${b.equipmentName}」${b.seriesLabel} 剩餘的 ${rest.length} 次預約？`, { okText: "全部取消", danger: true }))) return;
+        for (const x of rest) {
+          const patch = { status: "cancelled", cancelledAt: true, cancelledBy: store.user.email };
+          if (act === "admin-cancel-series") patch.cancelReason = reason.trim();
+          await api.updateBooking(x.id, patch);
+        }
+        toast(`已取消 ${rest.length} 次預約`);
       } else if (act === "admin-cancel" && isAdmin()) {
         const reason = prompt(`取消「${b.borrowerName}」${rangeLabel(b)} 的預約。\n請輸入取消原因（會顯示給老師看）：`, "");
         if (reason === null) return;
@@ -300,3 +474,14 @@ export function bindBookingActions(root, getBooking) {
 }
 
 export { slotKey, nowKey };
+
+/** 每週固定的預約只顯示最近一次（其餘以「還有 N 次」表示） */
+export function collapseSeries(list) {
+  const seen = new Set();
+  return list.filter((b) => {
+    if (!b.seriesId || !["pending", "approved"].includes(b.status)) return true;
+    if (seen.has(b.seriesId)) return false;
+    seen.add(b.seriesId);
+    return true;
+  });
+}

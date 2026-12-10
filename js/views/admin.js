@@ -2,16 +2,17 @@ import { api, store, isSuper, equipmentById, isAllowedEmail } from "../app.js";
 import {
   errMsg,
   esc, todayStr, addDays, startKey, isOverdue, STATUS, EQUIP_STATUS, WARN_ICON, openModal,
-  toast, confirmDialog, compressImage, downloadFile, toCSV, rangeLabel, $$,
+  toast, confirmDialog, compressImage, downloadFile, toCSV, rangeLabel, $$, defaultSemesters, termRanges, shortDate,
 } from "../utils.js";
 import { DEFAULT_CATEGORIES, SUPER_ADMINS, PERIODS, APP_NAME } from "../config.js";
-import { bookingCard, bindBookingActions, equipmentImage } from "./shared.js";
+import { bookingCard, bindBookingActions, equipmentImage, collapseSeries } from "./shared.js";
 
 const TABS = [
   ["todo", "待處理"],
   ["equipment", "設備管理"],
   ["records", "借用紀錄"],
   ["reports", "統計報表"],
+  ["semester", "學期設定"],
   ["admins", "管理員"],
 ];
 
@@ -32,7 +33,7 @@ export function render(ctx, [tab = "todo", sub]) {
   };
   ctx.onChange(badge);
   badge();
-  ({ todo: renderTodo, equipment: renderEquipment, records: renderRecords, reports: renderReports, admins: renderAdmins }[tab] || renderTodo)(ctx, body, sub);
+  ({ todo: renderTodo, equipment: renderEquipment, records: renderRecords, reports: renderReports, semester: renderSemester, admins: renderAdmins }[tab] || renderTodo)(ctx, body, sub);
 }
 
 // ======================= 待處理 =======================
@@ -48,14 +49,14 @@ function renderTodo(ctx, body) {
       ["待審核", "需要審核的設備申請。", a.filter((b) => b.status === "pending")],
       ["今天的預約", "老師到現場掃描 QR Code 即可領取。如有特殊狀況可以「取消預約」。", a.filter((b) => b.status === "approved" && b.startDate <= t)],
       ["借出中", "設備歸還時，掃描設備 QR Code 或按「確認歸還」。", a.filter((b) => b.status === "borrowed" && !isOverdue(b))],
-      ["之後的預約", "", a.filter((b) => b.status === "approved" && b.startDate > t)],
+      ["之後的預約", "每週固定的預約只顯示最近一次。", a.filter((b) => b.status === "approved" && b.startDate > t)],
     ];
     body.innerHTML = groups
       .map(([title, hint, list]) => `
         <section class="todo-group ${list.length ? "" : "is-empty"}">
           <h2 class="sec-title">${title} <span class="count">${list.length}</span></h2>
           ${hint && list.length ? `<p class="hint">${hint}</p>` : ""}
-          <div class="blist">${list.sort(by).map((b) => bookingCard(b, { admin: true })).join("") || `<div class="empty small">沒有</div>`}</div>
+          <div class="blist">${collapseSeries(list.sort(by)).map((b) => bookingCard(b, { admin: true })).join("") || `<div class="empty small">沒有</div>`}</div>
         </section>`)
       .join("");
   };
@@ -639,5 +640,48 @@ function renderAdmins(ctx, body) {
     );
   };
   ctx.onChange(draw);
+  draw();
+}
+
+// ======================= 學期設定 =======================
+async function renderSemester(ctx, body) {
+  body.innerHTML = `<div class="loading">載入中…</div>`;
+  const saved = await api.getSettings("semesters").catch(() => null);
+  const sem = saved || defaultSemesters();
+  const draw = () => {
+    const r = termRanges(sem);
+    body.innerHTML = `
+      <section class="card">
+        <h2>學期日期</h2>
+        <p class="hint">老師選「每週固定」或「長期借用」時，「本學期」「本學年」會用這裡的日期。每學年開始前請更新。
+          ${saved ? "" : "<br><b>目前顯示的是系統預設日期，請確認後按「儲存」。</b>"}</p>
+        <form class="form sem-form">
+          <label>學年度名稱<input name="yearLabel" value="${esc(sem.yearLabel)}" maxlength="20"></label>
+          <div class="grid2">
+            <label>上學期 開始<input type="date" name="s1Start" value="${sem.s1Start}" required></label>
+            <label>上學期 結束<input type="date" name="s1End" value="${sem.s1End}" required></label>
+            <label>下學期 開始<input type="date" name="s2Start" value="${sem.s2Start}" required></label>
+            <label>下學期 結束<input type="date" name="s2End" value="${sem.s2End}" required></label>
+          </div>
+          <p class="hint">以今天來看：本學期 = ${esc(r.term.label)}（至 ${esc(shortDate(r.term.end))}）；本學年至 ${esc(shortDate(r.year.end))}。</p>
+          <div class="modal-actions"><button class="btn btn-primary">儲存</button></div>
+        </form>
+      </section>`;
+    body.querySelector("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      const data = { yearLabel: f.yearLabel.value.trim(), s1Start: f.s1Start.value, s1End: f.s1End.value, s2Start: f.s2Start.value, s2End: f.s2End.value };
+      if (!(data.s1Start < data.s1End && data.s1End < data.s2Start && data.s2Start < data.s2End))
+        return toast("日期順序不正確：上學期開始 < 上學期結束 < 下學期開始 < 下學期結束", "error");
+      try {
+        await api.saveSettings("semesters", data);
+        Object.assign(sem, data);
+        toast("學期日期已儲存");
+        draw();
+      } catch (err) {
+        toast(`儲存失敗：${errMsg(err)}`, "error");
+      }
+    });
+  };
   draw();
 }

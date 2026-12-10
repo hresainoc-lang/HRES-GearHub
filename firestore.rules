@@ -35,6 +35,12 @@ service cloud.firestore {
       allow write: if isSuper();
     }
 
+    // ---- 系統設定（學期日期）：大家可看，管理員可改 ----
+    match /settings/{key} {
+      allow read: if isSchool();
+      allow write: if isAdmin();
+    }
+
     // ---- 設備：大家可看，管理員可改 ----
     match /equipment/{id} {
       allow read: if isSchool();
@@ -50,7 +56,10 @@ service cloud.firestore {
           'equipmentId', 'equipmentName', 'equipmentCode', 'userEmail', 'userName',
           'borrowerName', 'purpose', 'type', 'status',
           'startDate', 'startPeriod', 'endDate', 'endPeriod', 'createdAt', 'updatedAt',
-          'borrowedAt', 'borrowedBy'])
+          'borrowedAt', 'borrowedBy', 'seriesId', 'seriesLabel', 'longTerm'])
+        && (!('seriesId' in d) || (d.seriesId is string && d.seriesId.size() <= 40))
+        && (!('seriesLabel' in d) || (d.seriesLabel is string && d.seriesLabel.size() <= 80))
+        && (!('longTerm' in d) || d.longTerm is bool)
         && d.userEmail == myEmail()
         && eq.status == 'available'
         && (

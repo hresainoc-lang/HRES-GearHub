@@ -67,6 +67,9 @@ async function route() {
   const token = ++renderToken;
   cleanups.forEach((fn) => fn());
   cleanups = [];
+  // 換頁時關掉還開著的對話框（例如按了手機的「返回」）
+  document.querySelectorAll(".modal-backdrop").forEach((m) => m.remove());
+  document.body.classList.remove("no-scroll");
   const [name, ...params] = location.hash.replace(/^#\/?/, "").split("/");
   const loader = routes[name] ?? routes[""];
   if (name === "admin" && !isAdmin()) {

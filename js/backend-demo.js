@@ -172,6 +172,18 @@ export async function createBooking(data) {
   save();
   return id;
 }
+export async function createBookings(items) {
+  const ids = [];
+  for (const it of items) ids.push(await createBooking(it));
+  return ids;
+}
+export async function getSettings(key) {
+  return clone((state.settings || {})[key] || null);
+}
+export async function saveSettings(key, data) {
+  state.settings = { ...(state.settings || {}), [key]: data };
+  save();
+}
 export async function updateBooking(id, patch) {
   const b = state.bookings.find((x) => x.id === id);
   const data = { ...patch, updatedAt: Date.now() };

@@ -103,13 +103,15 @@ export function effectiveRange(b) {
 
 /** 找出與 candidate 衝突的借用 */
 export function findConflicts(candidate, bookings) {
-  return bookings.filter(
+  return bookings
+    .filter(
     (b) =>
       b.id !== candidate.id &&
       b.equipmentId === candidate.equipmentId &&
       ACTIVE_STATUSES.includes(b.status) &&
       overlaps(candidate, effectiveRange(b))
-  );
+    )
+    .sort((a, b) => startKey(a).localeCompare(startKey(b)));
 }
 
 /** 設備目前的顯示狀態 */
@@ -248,4 +250,37 @@ export function errMsg(err) {
   if (code === "unavailable") return "無法連線到資料庫，請檢查網路";
   if (code === "failed-precondition") return "資料庫尚未建立或設定不完整";
   return err?.message || String(err);
+}
+
+// ---------- 學期 ----------
+/** 台灣學年度預設日期（管理員可在「管理 → 學期設定」修改） */
+export function defaultSemesters(today = todayStr()) {
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  const startYear = m >= 8 ? y : y - 1; // 8 月起算新學年
+  return {
+    yearLabel: `${startYear - 1911} 學年度`,
+    s1Start: `${startYear}-08-30`,
+    s1End: `${startYear + 1}-01-20`,
+    s2Start: `${startYear + 1}-02-11`,
+    s2End: `${startYear + 1}-06-30`,
+  };
+}
+
+/** 依今天判斷：本學期、本學年的起訖（都從今天起算） */
+export function termRanges(sem, today = todayStr()) {
+  const inS1 = today <= sem.s1End;
+  const termEnd = inS1 ? sem.s1End : sem.s2End;
+  const termStart = inS1 ? sem.s1Start : sem.s2Start;
+  return {
+    term: { label: `${sem.yearLabel}${inS1 ? "上" : "下"}學期`, start: today > termStart ? today : termStart, end: termEnd },
+    year: { label: sem.yearLabel, start: today > sem.s1Start ? today : sem.s1Start, end: sem.s2End },
+  };
+}
+
+/** 列出 from～to 之間符合星期幾（0=日…6=六）的日期 */
+export function datesByWeekday(from, to, weekdays) {
+  const out = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) if (weekdays.includes(parseDate(d).getDay())) out.push(d);
+  return out;
 }

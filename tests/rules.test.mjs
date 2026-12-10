@@ -66,6 +66,15 @@ await t("teacher cannot cancel+edit dates", assertFails(updateDoc(doc(T, "bookin
 await t("teacher cannot delete", assertFails(deleteDoc(doc(T, "bookings/b4"))));
 await t("super deletes", assertSucceeds(deleteDoc(doc(SUPER, "bookings/b4"))));
 await t("removed admin loses power", (async () => { await deleteDoc(doc(SUPER, "admins/adm@hres.chc.edu.tw")); await assertFails(updateDoc(doc(ADMIN, "equipment/free"), { note: "x" })); })());
+await t("weekly series booking", assertSucceeds(setDoc(doc(T, "bookings/w1"), bk({ seriesId: "s123", seriesLabel: "每週二 第三節（至 1/20）" }))));
+await t("long-term booking", assertSucceeds(setDoc(doc(T, "bookings/l1"), bk({ longTerm: true, seriesLabel: "長期借用（至 1/20）", endDate: "2027-01-20" }))));
+await t("longTerm must be bool", assertFails(setDoc(doc(T, "bookings/l2"), bk({ longTerm: "yes" }))));
+await t("seriesId too long rejected", assertFails(setDoc(doc(T, "bookings/w2"), bk({ seriesId: "x".repeat(60) }))));
+await t("teacher cancels series item", assertSucceeds(updateDoc(doc(T, "bookings/w1"), { status: "cancelled", cancelledBy: "teacher@hres.chc.edu.tw" })));
+await t("teacher reads settings", assertSucceeds(getDoc(doc(T, "settings/semesters"))));
+await t("teacher cannot write settings", assertFails(setDoc(doc(T, "settings/semesters"), { s1Start: "2026-08-30" })));
+await t("super writes settings", assertSucceeds(setDoc(doc(SUPER, "settings/semesters"), { s1Start: "2026-08-30" })));
+await t("gmail cannot read settings", assertFails(getDoc(doc(GMAIL, "settings/semesters"))));
 console.log(`\n${pass} passed, ${fail} failed`);
 await env.cleanup();
 process.exit(fail ? 1 : 0);
