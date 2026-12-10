@@ -165,6 +165,8 @@ export const getBookingsForEquipment = async (id) =>
 export const getBookingsByStartRange = async (from, to) =>
   later(clone(state.bookings.filter((b) => b.startDate >= from && b.startDate <= to)));
 export async function createBooking(data) {
+  data = { ...data };
+  for (const k of Object.keys(data)) if (k.endsWith("At") && data[k] === true) data[k] = Date.now();
   const id = uid();
   state.bookings.push({ ...data, id, createdAt: Date.now(), updatedAt: Date.now() });
   save();

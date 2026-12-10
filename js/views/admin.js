@@ -43,11 +43,11 @@ function renderTodo(ctx, body) {
     const by = (a, b) => startKey(a).localeCompare(startKey(b));
     const a = store.active;
     const groups = [
-      ["待確認歸還", "老師已回報歸還，請檢查設備後確認。", a.filter((b) => b.status === "returning")],
+      ["待確認歸還", "", a.filter((b) => b.status === "returning")],
       [`${WARN_ICON} 逾期未還`, "已超過歸還時間，請聯絡借用人。", a.filter((b) => isOverdue(b))],
       ["待審核", "需要審核的設備申請。", a.filter((b) => b.status === "pending")],
-      ["今天待借出", "已預約、今天（或更早）開始，等老師來領取時按「確認借出」。", a.filter((b) => b.status === "approved" && b.startDate <= t)],
-      ["借出中", "", a.filter((b) => b.status === "borrowed" && !isOverdue(b))],
+      ["今天的預約", "老師到現場掃描 QR Code 即可領取。如有特殊狀況可以「取消預約」。", a.filter((b) => b.status === "approved" && b.startDate <= t)],
+      ["借出中", "設備歸還時，掃描設備 QR Code 或按「確認歸還」。", a.filter((b) => b.status === "borrowed" && !isOverdue(b))],
       ["之後的預約", "", a.filter((b) => b.status === "approved" && b.startDate > t)],
     ];
     body.innerHTML = groups
@@ -320,35 +320,145 @@ function loadQR() {
 export const scanUrl = (id) =>
   `${location.origin}${location.pathname}?${new URLSearchParams(location.search).has("demo") ? "demo=1&" : ""}openExternalBrowser=1#/scan/${id}`;
 
-async function printQR(list) {
+// 標籤尺寸（mm）：格子固定、置中於 A4，雙面列印時正反面位置才會對齊
+const LABEL_SIZES = {
+  L: { name: "大（每頁 6 張，9×9 公分）", cols: 2, rows: 3, w: 90, h: 90 },
+  M: { name: "中（每頁 12 張，6.2×6.6 公分）", cols: 3, rows: 4, w: 62, h: 66 },
+  S: { name: "小（每頁 20 張，4.8×5.4 公分）", cols: 4, rows: 5, w: 48, h: 54 },
+};
+let qrPrefs = { sides: "single", flip: "long", size: "M" };
+
+function printQR(list) {
   if (!list.length) return toast("沒有設備", "error");
-  const qrcode = await loadQR();
+  const { el, close } = openModal(`
+    <h2>列印 QR Code 標籤</h2>
+    <p class="modal-sub">共 ${list.length} 個設備</p>
+    <form class="form">
+      <fieldset class="radio-row">
+        <legend>列印格式</legend>
+        <label class="radio-card"><input type="radio" name="sides" value="single" ${qrPrefs.sides === "single" ? "checked" : ""}><span>單面<br><small class="muted">QR Code 和名稱印在同一面</small></span></label>
+        <label class="radio-card"><input type="radio" name="sides" value="double" ${qrPrefs.sides === "double" ? "checked" : ""}><span>雙面<br><small class="muted">正面 QR Code、背面設備資料與使用說明</small></span></label>
+      </fieldset>
+      <fieldset class="radio-row flip-row">
+        <legend>雙面翻頁方式（要和印表機設定相同）</legend>
+        <label class="radio-card"><input type="radio" name="flip" value="long" ${qrPrefs.flip === "long" ? "checked" : ""}><span>長邊翻頁<br><small class="muted">一般預設，像翻書</small></span></label>
+        <label class="radio-card"><input type="radio" name="flip" value="short" ${qrPrefs.flip === "short" ? "checked" : ""}><span>短邊翻頁<br><small class="muted">像翻月曆</small></span></label>
+      </fieldset>
+      <label>標籤大小<select name="size">${Object.entries(LABEL_SIZES).map(([k, v]) => `<option value="${k}" ${qrPrefs.size === k ? "selected" : ""}>${v.name}</option>`).join("")}</select></label>
+      <p class="hint">列印時請在列印設定選擇：紙張 <b>A4</b>、縮放 <b>100%／實際大小</b>（不要「符合頁面大小」）、邊界 <b>無</b>，雙面時選擇與上面相同的翻頁方式。</p>
+      <div class="modal-actions">
+        <button type="button" class="btn" data-close>取消</button>
+        <button class="btn btn-primary" type="submit">產生列印頁面</button>
+      </div>
+    </form>`);
+  const form = el.querySelector("form");
+  const sync = () => (el.querySelector(".flip-row").hidden = form.sides.value !== "double");
+  form.addEventListener("change", sync);
+  sync();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    qrPrefs = { sides: form.sides.value, flip: form.flip.value, size: form.size.value };
+    // 先開視窗（避免被瀏覽器當成彈出廣告擋掉），再寫入內容
+    const w = window.open("", "_blank");
+    if (!w) return toast("瀏覽器擋住了新視窗，請允許彈出視窗", "error");
+    try {
+      const qrcode = await loadQR();
+      w.document.write(buildLabelPages(list, qrPrefs, qrcode));
+      w.document.close();
+      close();
+    } catch (err) {
+      w.close();
+      toast(errMsg(err), "error");
+    }
+  });
+}
+
+function buildLabelPages(list, { sides, flip, size }, qrcode) {
+  const L = LABEL_SIZES[size];
+  const per = L.cols * L.rows;
+  const left = (210 - L.cols * L.w) / 2;
+  const top = (297 - L.rows * L.h) / 2;
+  const qrSize = Math.round(Math.min(L.w, L.h) * (sides === "double" ? 0.72 : 0.6));
+  const fs = L.w / 62; // 字體縮放
   const svg = (text) => {
     const qr = qrcode(0, "M");
     qr.addData(text);
     qr.make();
     return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
   };
-  const labels = list.map((e) => `
-    <div class="label">${svg(scanUrl(e.id))}
-      <div class="t"><b>${esc(e.name)}</b><span>${esc(e.code)}</span><small>掃描即可借用／歸還</small></div>
-    </div>`).join("");
-  const w = window.open("", "_blank");
-  if (!w) return toast("瀏覽器擋住了新視窗，請允許彈出視窗", "error");
-  w.document.write(`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>設備 QR Code</title>
-    <style>
-      body{font-family:"PingFang TC","Microsoft JhengHei",sans-serif;margin:0;padding:12mm}
-      .bar{margin-bottom:8mm;display:flex;gap:12px;align-items:center}
-      .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6mm}
-      .label{border:1px dashed #999;border-radius:3mm;padding:4mm;display:flex;flex-direction:column;align-items:center;break-inside:avoid;text-align:center}
-      .label svg{width:38mm;height:38mm}
-      .t{display:flex;flex-direction:column;gap:1mm;margin-top:2mm}
-      .t b{font-size:12pt}.t span{font-family:monospace;font-size:10pt}.t small{font-size:8pt;color:#555}
-      @media print{.bar{display:none}body{padding:8mm}}
-    </style></head><body>
-    <div class="bar"><button onclick="print()">列印</button><span>${esc(APP_NAME)}・共 ${list.length} 張（建議用 A4 貼紙列印後剪下貼在設備上）</span></div>
-    <div class="grid">${labels}</div></body></html>`);
-  w.document.close();
+  const site = `${location.origin}${location.pathname}`;
+  const cell = (r, c, inner) =>
+    `<div class="cell" style="left:${left + c * L.w}mm;top:${top + r * L.h}mm">${inner}</div>`;
+  const front = (e) => sides === "double"
+    ? `<div class="qr">${svg(scanUrl(e.id))}</div><div class="code">${esc(e.code)}</div><div class="cta">手機相機掃描・借用</div>`
+    : `<div class="qr">${svg(scanUrl(e.id))}</div><b class="name">${esc(e.name)}</b><div class="code">${esc(e.code)}</div><div class="cta">手機相機掃描即可借用</div>`;
+  const back = (e) => `
+    <div class="back"><div class="school">和仁國小 教務處</div>
+      <b class="name">${esc(e.name)}</b>
+      <div class="code">${esc(e.code)}</div>
+      ${e.location ? `<div class="meta">存放：${esc(e.location)}</div>` : ""}
+      <ol class="howto"><li>借用：手機相機掃描正面 QR Code</li><li>預約：上設備借用平台</li><li>歸還：交給教務處掃描確認</li></ol>
+    </div>`;
+  // 格子外側的裁切記號（正反面位置相同）
+  const marks = () => {
+    let m = "";
+    const xs = Array.from({ length: L.cols + 1 }, (_, i) => left + i * L.w);
+    const ys = Array.from({ length: L.rows + 1 }, (_, i) => top + i * L.h);
+    xs.forEach((x) => (m += `<i class="mk v" style="left:${x}mm;top:${top - 6}mm"></i><i class="mk v" style="left:${x}mm;top:${top + L.rows * L.h + 1}mm"></i>`));
+    ys.forEach((y) => (m += `<i class="mk h" style="top:${y}mm;left:${left - 6}mm"></i><i class="mk h" style="top:${y}mm;left:${left + L.cols * L.w + 1}mm"></i>`));
+    return m;
+  };
+  const pages = [];
+  for (let i = 0; i < list.length; i += per) {
+    const chunk = list.slice(i, i + per);
+    const n = i / per + 1;
+    pages.push(`<section class="page"><span class="pg">第 ${n} 頁${sides === "double" ? "・正面" : ""}</span>${marks()}${chunk
+      .map((e, k) => cell(Math.floor(k / L.cols), k % L.cols, front(e))).join("")}</section>`);
+    if (sides === "double") {
+      // 背面位置鏡像：長邊翻頁 → 左右對調；短邊翻頁 → 上下對調
+      pages.push(`<section class="page"><span class="pg">第 ${n} 頁・背面</span>${marks()}${chunk
+        .map((e, k) => {
+          const r = Math.floor(k / L.cols), c = k % L.cols;
+          return flip === "long" ? cell(r, L.cols - 1 - c, back(e)) : cell(L.rows - 1 - r, c, back(e));
+        }).join("")}</section>`);
+    }
+  }
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>設備 QR Code 標籤</title>
+  <style>
+    @page { size: A4 portrait; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; font-family: "PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif; color: #111; }
+    body { background: #888; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .bar { position: sticky; top: 0; z-index: 5; background: #1f5f52; color: #fff; padding: 10px 16px; font-size: 14px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+    .bar button { font: inherit; font-weight: 700; padding: 8px 18px; border: 0; border-radius: 8px; background: #e8a33d; cursor: pointer; }
+    .page { position: relative; width: 210mm; height: 297mm; margin: 10mm auto; background: #fff; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.3); }
+    .pg { position: absolute; right: 6mm; bottom: 3mm; font-size: 7pt; color: #aaa; }
+    .cell { position: absolute; width: ${L.w}mm; height: ${L.h}mm; border: 0.2mm dashed #c8c8c8; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2mm; gap: ${1 * fs}mm; overflow: hidden; }
+    .qr svg { width: ${qrSize}mm; height: ${qrSize}mm; display: block; }
+    .name { font-size: ${11 * fs}pt; line-height: 1.2; max-width: 100%; }
+    .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: ${9.5 * fs}pt; letter-spacing: .05em; }
+    .cta { font-size: ${7.5 * fs}pt; color: #1f5f52; font-weight: 700; }
+    .back { display: flex; flex-direction: column; align-items: center; gap: ${1.2 * fs}mm; width: 100%; }
+    .school { font-size: ${7.5 * fs}pt; color: #fff; background: #1f5f52; padding: .5mm 3mm; border-radius: 99px; }
+    .back .name { font-size: ${12.5 * fs}pt; }
+    .meta { font-size: ${7.5 * fs}pt; color: #444; }
+    .howto { text-align: left; margin: ${1 * fs}mm 0 0; padding-left: 4.5mm; font-size: ${6.8 * fs}pt; line-height: 1.45; color: #333; }
+    .mk { position: absolute; background: #555; }
+    .mk.v { width: 0.2mm; height: 5mm; }
+    .mk.h { height: 0.2mm; width: 5mm; }
+    @media print {
+      body { background: none; }
+      .bar { display: none; }
+      .page { margin: 0; box-shadow: none; break-after: page; }
+      .page:last-child { break-after: auto; }
+    }
+  </style></head><body>
+  <div class="bar"><button onclick="print()">列印</button>
+    <span>${esc(APP_NAME)}・${list.length} 個設備・${pages.length} 頁・${sides === "double" ? `雙面（${flip === "long" ? "長邊" : "短邊"}翻頁）` : "單面"}</span>
+    <span>列印設定：A4、縮放 100%（實際大小）、邊界「無」${sides === "double" ? `、雙面列印選「${flip === "long" ? "長邊" : "短邊"}翻頁」` : ""}</span>
+    <span>QR Code 網址：${esc(site)}</span></div>
+  ${pages.join("")}
+  </body></html>`;
 }
 
 // ======================= 借用紀錄 =======================
@@ -404,7 +514,7 @@ function renderRecords(ctx, body) {
   body.querySelector("[data-export]").addEventListener("click", () => {
     const P = (p) => PERIODS[p]?.name;
     const out = [["開始日期", "開始節次", "歸還日期", "歸還節次", "設備", "編號", "借用人", "帳號", "用途", "類型", "狀態", "歸還狀況", "損壞說明"]];
-    filtered().forEach((b) => out.push([b.startDate, P(b.startPeriod), b.endDate, P(b.endPeriod), b.equipmentName, b.equipmentCode, b.borrowerName, b.userEmail, b.purpose, b.type === "instant" ? "立即借用" : "預約", isOverdue(b) ? "逾期未還" : STATUS[b.status].label, b.returnCondition === "damaged" ? "損壞" : b.returnCondition === "normal" ? "正常" : "", b.damageNote || ""]));
+    filtered().forEach((b) => out.push([b.startDate, P(b.startPeriod), b.endDate, P(b.endPeriod), b.equipmentName, b.equipmentCode, b.borrowerName, b.userEmail, b.purpose, b.type === "scan" || b.type === "instant" ? "現場借用" : "預約", isOverdue(b) ? "逾期未還" : STATUS[b.status].label, b.returnCondition === "damaged" ? "損壞" : b.returnCondition === "normal" ? "正常" : "", b.damageNote || ""]));
     downloadFile(`借用紀錄_${from}_${to}.csv`, toCSV(out));
   });
   load();

@@ -1,7 +1,11 @@
-// 掃描設備 QR Code 後的頁面：自動判斷要「借出」還是「歸還」
+// 掃描設備 QR Code 後的頁面
+// 老師：現場借出（或領取自己的預約）；管理員：確認歸還
 import { store, isAdmin, equipmentById } from "../app.js";
-import { esc, todayStr, startKey, equipmentLiveState, WARN_ICON, rangeLabel, EQUIP_STATUS } from "../utils.js";
-import { equipmentImage, openBookingForm, openReturnForm, bookingCard, bindBookingActions } from "./shared.js";
+import { esc, todayStr, startKey, equipmentLiveState, WARN_ICON, rangeLabel, EQUIP_STATUS, toast, errMsg, isOverdue } from "../utils.js";
+import {
+  equipmentImage, openBookingForm, openReturnForm, bookingCard, bindBookingActions,
+  blockingNow, pickupReservation,
+} from "./shared.js";
 
 export function render(ctx, [id]) {
   const { main } = ctx;
@@ -17,44 +21,46 @@ export function render(ctx, [id]) {
     const list = store.active.filter((b) => b.equipmentId === id).sort((a, b) => startKey(a).localeCompare(startKey(b)));
     const t = todayStr();
     const me = store.user.email;
+    const out = list.find((b) => b.status === "borrowed" || b.status === "returning");
 
     let body = "";
-    if (isAdmin()) {
-      const ret = list.filter((b) => b.status === "returning" || b.status === "borrowed");
-      const out = list.filter((b) => b.status === "approved" && b.startDate <= t);
-      const pend = list.filter((b) => b.status === "pending" && b.startDate <= t);
-      if (ret.length) {
-        body += `<div class="scan-step"><h2>↩︎ 歸還確認</h2><div class="blist">${ret.map((b) => bookingCard(b, { admin: true })).join("")}</div></div>`;
-      } else if (out.length || pend.length) {
-        body += `<div class="scan-step"><h2>↪︎ 借出確認</h2><div class="blist">${[...pend, ...out].map((b) => bookingCard(b, { admin: true })).join("")}</div></div>`;
-      } else {
-        body += `<div class="scan-step ok"><h2>設備在架上</h2><p>目前沒有需要確認借出或歸還的紀錄。</p></div>`;
-      }
-      const later = list.filter((b) => !ret.includes(b) && !out.includes(b) && !pend.includes(b));
-      if (later.length) body += `<details class="later"><summary>之後的預約（${later.length}）</summary><div class="blist">${later.map((b) => bookingCard(b, { admin: true })).join("")}</div></details>`;
-      body += `<p class="center"><button class="btn" data-instant ${s.key === "available" ? "" : "disabled"}>以我的名義立即借用</button></p>`;
+    if (isAdmin() && out) {
+      // 管理員掃描借出中的設備 → 確認歸還
+      body = `<div class="scan-step"><h2>↩︎ 確認歸還</h2>
+        <div class="blist">${bookingCard(out, { admin: true })}</div>
+        <button class="btn btn-primary btn-xl" data-admin-return="${out.id}">確認歸還</button></div>`;
+    } else if (out) {
+      const mine = out.userEmail === me;
+      body = mine
+        ? `<div class="scan-step ok"><h2>你正在借用這個設備</h2><p>${esc(rangeLabel(out))}</p>
+             <p>歸還時請把設備交給<b>管理員掃描</b>確認歸還。</p></div>`
+        : `<div class="scan-step warn"><h2>${isOverdue(out) ? WARN_ICON : ""}借出中，無法借出</h2>
+             <p>${esc(out.borrowerName)}・${esc(rangeLabel(out))}</p></div>`;
+    } else if (eq.status !== "available") {
+      body = `<div class="scan-step warn"><h2>此設備${EQUIP_STATUS[eq.status].label}</h2><p>暫時無法借用。</p></div>`;
     } else {
-      const myOut = list.find((b) => b.userEmail === me && b.status === "borrowed");
-      const myRet = list.find((b) => b.userEmail === me && b.status === "returning");
+      // 我自己今天（或已開始）的預約 → 直接領取
       const myRes = list.find((b) => b.userEmail === me && ["approved", "pending"].includes(b.status) && b.startDate <= t);
-      if (myOut) {
-        body = `<div class="scan-step"><h2>你正在借用這個設備</h2><p>${esc(rangeLabel(myOut))}</p>
-          <button class="btn btn-primary btn-xl" data-return="${myOut.id}">我要歸還</button></div>`;
-      } else if (myRet) {
-        body = `<div class="scan-step ok"><h2>已回報歸還</h2><p>請把設備放回教務處，等待管理員確認。</p></div>`;
+      const block = blockingNow(eq, myRes?.id);
+      if (myRes && myRes.status === "pending") {
+        body = `<div class="scan-step warn"><h2>你的預約還在審核中</h2><p>${esc(rangeLabel(myRes))}</p><p>請等管理員核准後再領取。</p></div>`;
       } else if (myRes) {
-        body = `<div class="scan-step"><h2>${myRes.status === "pending" ? "你的申請還在審核中" : "你已預約這個設備"}</h2><p>${esc(rangeLabel(myRes))}</p>
-          <p>${myRes.status === "pending" ? "請等待管理員核准。" : "請找教務處管理員確認借出（管理員掃這個 QR Code 就能確認）。"}</p></div>`;
-      } else if (eq.status !== "available") {
-        body = `<div class="scan-step warn"><h2>此設備${EQUIP_STATUS[eq.status].label}</h2><p>暫時無法借用。</p></div>`;
-      } else if (s.key === "available") {
-        body = `<div class="scan-step"><h2>設備可以借用</h2>
-          <button class="btn btn-primary btn-xl" data-instant>立即借用</button>
-          <p><button class="link" data-reserve>或預約其他時間</button></p></div>`;
+        body = `<div class="scan-step"><h2>你已預約這個設備</h2><p>${esc(rangeLabel(myRes))}</p>
+          <button class="btn btn-primary btn-xl" data-pickup="${myRes.id}">領取（借出）</button></div>`;
+      } else if (block) {
+        body = `<div class="scan-step warn"><h2>已被預約，無法借出</h2>
+          <p>${esc(block.borrowerName)}・${esc(rangeLabel(block))}</p>
+          <p><a href="#/item/${eq.id}">查看其他可預約的時段 →</a></p></div>`;
       } else {
-        body = `<div class="scan-step warn"><h2>${s.key === "overdue" ? WARN_ICON : ""}${esc(s.label)}</h2>
-          <p>${s.booking ? `${esc(s.booking.borrowerName)}・${esc(rangeLabel(s.booking))}` : ""}</p>
-          <button class="btn" data-reserve>預約其他時間</button></div>`;
+        const next = list.find((b) => ["approved", "pending"].includes(b.status) && b.startDate === t);
+        body = `<div class="scan-step"><h2>設備可以借用</h2>
+          ${next ? `<p class="hint">提醒：今天 ${esc(rangeLabel(next))} 已有人預約，請在那之前歸還。</p>` : ""}
+          <button class="btn btn-primary btn-xl" data-borrow>借出</button></div>`;
+      }
+      if (isAdmin()) {
+        const pending = list.filter((b) => ["approved", "pending"].includes(b.status));
+        if (pending.length)
+          body += `<details class="later"><summary>這個設備的預約（${pending.length}）</summary><div class="blist">${pending.map((b) => bookingCard(b, { admin: true })).join("")}</div></details>`;
       }
     }
 
@@ -67,11 +73,20 @@ export function render(ctx, [id]) {
       ${body}
       <p class="center"><a href="#/item/${eq.id}">查看設備詳細與借用時段 →</a></p>`;
 
-    main.querySelector("[data-instant]")?.addEventListener("click", () => openBookingForm(eq, { mode: "instant" }));
-    main.querySelector("[data-reserve]")?.addEventListener("click", () => openBookingForm(eq, { mode: "reserve" }));
-    main.querySelector("[data-return]")?.addEventListener("click", (e) =>
-      openReturnForm(store.active.find((b) => b.id === e.target.dataset.return))
+    main.querySelector("[data-borrow]")?.addEventListener("click", () => openBookingForm(eq, { mode: "scan" }));
+    main.querySelector("[data-admin-return]")?.addEventListener("click", (e) =>
+      openReturnForm(store.active.find((b) => b.id === e.target.dataset.adminReturn), { asAdmin: true })
     );
+    main.querySelector("[data-pickup]")?.addEventListener("click", async (e) => {
+      e.target.disabled = true;
+      try {
+        await pickupReservation(store.active.find((b) => b.id === e.target.dataset.pickup));
+        toast("借出成功！歸還時請交給管理員掃描確認");
+      } catch (err) {
+        toast(errMsg(err), "error");
+        e.target.disabled = false;
+      }
+    });
   };
   ctx.onChange(draw);
   draw();

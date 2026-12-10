@@ -123,6 +123,8 @@ export async function getBookingsByStartRange(from, to) {
 }
 
 export async function createBooking(data) {
+  data = { ...data };
+  for (const k of Object.keys(data)) if (k.endsWith("At") && data[k] === true) data[k] = serverTimestamp();
   const ref = await addDoc(collection(db, "bookings"), {
     ...data,
     createdAt: serverTimestamp(),

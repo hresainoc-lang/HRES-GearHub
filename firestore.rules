@@ -42,25 +42,33 @@ service cloud.firestore {
     }
 
     // ---- 借用紀錄 ----
+    // 老師可以：(1) 在網站上預約；(2) 到現場掃 QR Code 直接借出
     function validNewBooking() {
       let d = request.resource.data;
       let eq = get(/databases/$(database)/documents/equipment/$(d.equipmentId)).data;
       return d.keys().hasOnly([
           'equipmentId', 'equipmentName', 'equipmentCode', 'userEmail', 'userName',
           'borrowerName', 'purpose', 'type', 'status',
-          'startDate', 'startPeriod', 'endDate', 'endPeriod', 'createdAt', 'updatedAt'])
+          'startDate', 'startPeriod', 'endDate', 'endPeriod', 'createdAt', 'updatedAt',
+          'borrowedAt', 'borrowedBy'])
         && d.userEmail == myEmail()
         && eq.status == 'available'
-        // 需要審核的設備只能建立「待審核」
-        && (d.status == 'pending' || (d.status == 'approved' && eq.requireApproval != true))
-        && d.type in ['reserve', 'instant']
+        && (
+          // 預約：需要審核的設備只能建立「待審核」
+          (d.type == 'reserve' && !('borrowedAt' in d) && !('borrowedBy' in d)
+            && (d.status == 'pending' || (d.status == 'approved' && eq.requireApproval != true)))
+          ||
+          // 現場掃描借出
+          (d.type == 'scan' && d.status == 'borrowed' && d.borrowedBy == myEmail())
+        )
         && d.borrowerName is string && d.borrowerName.size() > 0 && d.borrowerName.size() <= 30
         && d.purpose is string && d.purpose.size() > 0 && d.purpose.size() <= 100
         && d.startDate is string && d.endDate is string
         && d.startPeriod is int && d.endPeriod is int;
     }
 
-    // 老師只能：取消自己尚未借出的預約、回報歸還自己借出中的設備
+    // 老師只能：取消自己尚未借出的預約、掃描領取自己已核准的預約
+    // （歸還一律由管理員確認）
     function validOwnerUpdate() {
       let d = request.resource.data;
       let o = resource.data;
@@ -69,9 +77,8 @@ service cloud.firestore {
         (o.status in ['pending', 'approved'] && d.status == 'cancelled'
           && changed.hasOnly(['status', 'cancelledAt', 'cancelledBy', 'updatedAt']))
         ||
-        (o.status == 'borrowed' && d.status == 'returning'
-          && changed.hasOnly(['status', 'returnCondition', 'damageNote', 'returnedAt', 'updatedAt'])
-          && d.returnCondition in ['normal', 'damaged'])
+        (o.status == 'approved' && d.status == 'borrowed' && d.borrowedBy == myEmail()
+          && changed.hasOnly(['status', 'borrowedAt', 'borrowedBy', 'startDate', 'startPeriod', 'updatedAt']))
       );
     }
 

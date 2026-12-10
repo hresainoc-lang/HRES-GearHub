@@ -25,7 +25,6 @@ export function render(ctx, [id]) {
     }
     const s = equipmentLiveState(eq, store.active);
     const canBorrow = eq.status === "available";
-    const freeNow = s.key === "available";
     const bookings = store.active.filter((b) => b.equipmentId === id && ACTIVE_STATUSES.includes(b.status));
     const upcoming = bookings.sort((a, b) => startKey(a).localeCompare(startKey(b)));
 
@@ -64,12 +63,11 @@ export function render(ctx, [id]) {
           </dl>
           <div class="item-actions">
             ${canBorrow
-              ? `<button class="btn btn-primary btn-lg" data-instant ${freeNow ? "" : "disabled"}>立即借用</button>
-                 <button class="btn btn-lg" data-reserve>預約借用</button>`
+              ? `<button class="btn btn-primary btn-lg" data-reserve>預約借用</button>`
               : `<div class="alert">此設備目前${EQUIP_STATUS[eq.status].label}，暫停借用。</div>`}
             ${isAdmin() ? `<a class="btn btn-ghost" href="#/admin/equipment/${eq.id}">編輯設備</a>` : ""}
           </div>
-          ${canBorrow && !freeNow ? `<p class="hint">設備現在無法立即借用，可以預約其他時段。</p>` : ""}
+          ${canBorrow ? `<p class="hint">📱 要現在借用，請到現場用手機相機掃描設備上的 QR Code。</p>` : ""}
         </div>
       </section>
 
@@ -98,7 +96,6 @@ export function render(ctx, [id]) {
           : `<p class="muted">目前沒有借用。</p>`}
       </section>`;
 
-    main.querySelector("[data-instant]")?.addEventListener("click", () => openBookingForm(eq, { mode: "instant" }));
     main.querySelector("[data-reserve]")?.addEventListener("click", () => openBookingForm(eq, { mode: "reserve" }));
     main.querySelectorAll("[data-w]").forEach((b) =>
       b.addEventListener("click", () => {
