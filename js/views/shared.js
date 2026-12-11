@@ -88,7 +88,7 @@ export async function openBookingForm(eq, { mode = "reserve", date, period } = {
         <label>${scan ? "預計歸還節次" : "歸還節次"}<select name="endPeriod">${periodOptions(init.endPeriod)}</select></label>
       </div>`}
       <label>借用人姓名<input name="borrowerName" required maxlength="30" value="${esc(store.user.name.replace(/\s*(老師|（.*）)$/, ""))}"></label>
-      <label>用途<input name="purpose" required maxlength="100" placeholder="例如：五年三班 自然課分組活動"></label>
+      ${scan ? "" : `<label>用途<input name="purpose" required maxlength="100" placeholder="例如：五年三班 自然課分組活動"></label>`}
       <div class="conflict" hidden></div>
       <p class="hint">${scan
         ? "按下「借出」後即完成借用，請直接把設備帶走。歸還時請交給管理員掃描確認。"
@@ -137,9 +137,9 @@ export async function openBookingForm(eq, { mode = "reserve", date, period } = {
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!form.borrowerName.value.trim() || !form.purpose.value.trim()) {
+    if (!form.borrowerName.value.trim() || (!scan && !form.purpose.value.trim())) {
       box.hidden = false;
-      box.textContent = "請填寫借用人姓名與用途";
+      box.textContent = `${scan ? "請填寫借用人姓名" : "請填寫借用人姓名與用途"}`;
       return;
     }
     if (!check()) return;
@@ -163,7 +163,7 @@ export async function openBookingForm(eq, { mode = "reserve", date, period } = {
         userEmail: store.user.email,
         userName: store.user.name,
         borrowerName: form.borrowerName.value.trim(),
-        purpose: form.purpose.value.trim(),
+        purpose: scan ? "上課使用" : form.purpose.value.trim(),
         type: scan ? "scan" : "reserve",
         status: scan ? "borrowed" : eq.requireApproval ? "pending" : "approved",
         ...(scan ? { borrowedAt: true, borrowedBy: store.user.email } : {}),

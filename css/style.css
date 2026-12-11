@@ -19,7 +19,8 @@
   /* 借用狀態色 */
   --pending-bg: #fdf1d8; --pending-fg: #8a5a00; --pending-bd: #f1c56b;
   --approved-bg: #e1ecfb; --approved-fg: #1f4f99; --approved-bd: #8eb2e8;
-  --borrowed-bg: #dcefe7; --borrowed-fg: #1b5e48; --borrowed-bd: #79bfa3;
+  --ok-bg: #dcefe7; --ok-fg: #1b5e48; --ok-bd: #79bfa3;
+  --borrowed-bg: #e8590c; --borrowed-fg: #fff; --borrowed-bd: #c2410c;
   --returning-bg: #ece6f8; --returning-fg: #57399a; --returning-bd: #b3a0e0;
   --returned-bg: #eeeeec; --returned-fg: #5f6566; --returned-bd: #c9cbc8;
   --overdue-bg: #fde4e0; --overdue-fg: #a42414; --overdue-bd: #ee8b7c;
@@ -156,16 +157,16 @@ main { flex: 1; width: 100%; max-width: 1240px; margin: 0 auto; padding: 24px 20
 /* ---------- 狀態標籤 ---------- */
 .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 99px; font-size: .8rem; font-weight: 700; border: 1px solid transparent; white-space: nowrap; }
 .tag { display: inline-block; font-size: .72rem; padding: 0 7px; border-radius: 6px; background: var(--line-2); color: var(--ink-2); font-weight: 600; vertical-align: middle; }
-.eq-available { background: var(--borrowed-bg); color: var(--borrowed-fg); }
+.eq-available { background: var(--ok-bg); color: var(--ok-fg); }
 .eq-maintenance { background: var(--pending-bg); color: var(--pending-fg); }
 .eq-disabled { background: var(--returned-bg); color: var(--returned-fg); }
 .st-pending { background: var(--pending-bg); color: var(--pending-fg); border-color: var(--pending-bd); }
 .st-approved { background: var(--approved-bg); color: var(--approved-fg); border-color: var(--approved-bd); }
-.st-borrowed { background: var(--borrowed-bg); color: var(--borrowed-fg); border-color: var(--borrowed-bd); }
+.st-borrowed { background: var(--borrowed-bg); color: var(--borrowed-fg); border-color: var(--borrowed-bd); font-weight: 700; }
 .st-returning { background: var(--returning-bg); color: var(--returning-fg); border-color: var(--returning-bd); }
 .st-returned, .st-cancelled, .st-rejected { background: var(--returned-bg); color: var(--returned-fg); border-color: var(--returned-bd); }
 .st-overdue { background: var(--overdue-bg); color: var(--overdue-fg); border-color: var(--overdue-bd); }
-.pill.eq-available { border-color: var(--borrowed-bd); }
+.pill.eq-available { border-color: var(--ok-bd); }
 .warn-icon { width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; }
 
 /* ---------- 設備卡片 ---------- */
@@ -299,7 +300,7 @@ table { border-collapse: collapse; width: 100%; }
 .scan-step { background: var(--paper); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px; margin-bottom: 16px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .scan-step h2 { font-size: 1.3rem; display: flex; align-items: center; gap: 6px; }
 .scan-step .blist { width: 100%; text-align: left; }
-.scan-step.ok { background: var(--borrowed-bg); color: var(--borrowed-fg); }
+.scan-step.ok { background: var(--ok-bg); color: var(--ok-fg); }
 .scan-step.warn { background: var(--pending-bg); color: var(--pending-fg); }
 .later { margin: 10px 0 18px; }
 .later summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
@@ -396,7 +397,7 @@ table { border-collapse: collapse; width: 100%; }
   .ranges .radio-card span br { display: none; }
   .ranges .radio-card small { margin-left: 8px; }
 }
-.plan-ok { background: var(--borrowed-bg); color: var(--borrowed-fg); padding: 10px 14px; border-radius: 10px; font-weight: 600; }
+.plan-ok { background: var(--ok-bg); color: var(--ok-fg); padding: 10px 14px; border-radius: 10px; font-weight: 600; }
 details.conflict { margin-top: 8px; }
 details.conflict summary { cursor: pointer; font-weight: 600; }
 .tag-plan { background: var(--approved-bg); color: var(--approved-fg); }
