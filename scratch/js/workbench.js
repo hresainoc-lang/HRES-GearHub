@@ -10,7 +10,7 @@ const flag = (name, text) => [h('img', { src: `vendor/scratch-blocks/media/${nam
 // 草稿可能是舊版格式
 const asXml = (d) => (typeof d === 'string' ? d : BK.toXml(fromOldState(d)));
 
-const NO_HAT = '沒有「當綠旗被點擊」。到【事件】拿一塊出來，把積木接在它下面。';
+const NO_HAT = '沒有「當綠旗被點擊」。到【專用】拿一塊出來，把積木接在它下面。';
 export function openWorkbench(root, p, next) {
   const stage = h('div', { class: 'blocks', id: 'blocks' });
   const guide = h('div', { class: 'guide', hidden: true, 'aria-live': 'polite' });
@@ -101,7 +101,7 @@ export function openWorkbench(root, p, next) {
   function stopRun() { runId++; wake?.(null); wake = null; mark(null); }
   function showRun() {
     const area = h('textarea', { rows: 2, spellcheck: 'false', value: runInput, id: 'run-input', oninput: () => { runInput = area.value; drawTape(tokens(area.value), 0); } });
-    const tape = h('div', { class: 'tape', 'aria-label': '輸入紙帶' }), out = h('pre', { class: 'out', 'aria-live': 'polite' }), watch = h('div', { class: 'watch' }), msg = h('div', { class: 'msg', role: 'status' });
+    const tape = h('div', { class: 'tape', 'aria-label': '輸入紙帶' }), out = h('pre', { class: 'out', 'aria-live': 'polite' }), watch = h('div', { class: 'watch' }), info = h('pre', { class: 'out' }), infoBox = h('div', { hidden: true }, h('h2', {}, '訊息視窗'), h('p', {}, '只給自己看，評分時不算。'), info), msg = h('div', { class: 'msg', role: 'status' });
     const drawTape = (list, pos) => {
       tape.replaceChildren(...(list.length ? list.map((t, i) => h('span', { class: i < pos ? 'used' : i === pos ? 'next' : '' }, t)) : [h('em', {}, '沒有輸入，程式詢問時再請你回答')]));
       tape.querySelector('.next')?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -112,19 +112,18 @@ export function openWorkbench(root, p, next) {
     const show2 = (v) => (v === '' ? '（空白）' : String(v));
     async function run(delay) {
       stopRun(); const me = runId;
-      idle(false); out.textContent = ''; msg.replaceChildren(); watch.replaceChildren();
+      idle(false); out.textContent = ''; info.textContent = ''; infoBox.hidden = true; msg.replaceChildren(); watch.replaceChildren();
       if (!BK.toProgram(ws).hasHat) { msg.textContent = NO_HAT; idle(true); return; }
       const m = new Machine(BK.toProgram(ws), tokens(area.value), { interactive: true, username: store.who });
       m.hidden = ws.monitors.hidden();
-      let shown = 0;
+      let shown = 0, told = 0;
       const paint = () => {
         if (m.output.length > shown) { out.append(m.output.slice(shown).join('\n') + '\n'); shown = m.output.length; out.scrollTop = out.scrollHeight; }
+        if (m.messages.length > told) { infoBox.hidden = false; info.append(m.messages.slice(told).join('\n') + '\n'); told = m.messages.length; info.scrollTop = info.scrollHeight; }
         drawTape(m.input, m.pos);
         const see = (k) => ([name]) => !m.hidden.has(k + name);
         const rows = [...m.vars].filter(see('v:')).map(([k, v]) => [k, show2(v)]).concat([...m.lists].filter(see('l:')).map(([k, l]) => [k, `[ ${l.slice(0, 50).join('，')}${l.length > 50 ? '…' : ''} ]`]));
         for (const f of m.frames.slice(-1)) for (const [k, v] of f) rows.push([k, show2(v)]);
-        for (const [type, name, op] of [['sensing_answer', '詢問的答案', { op: 'answer' }], ['sensing_timer', '計時器', { op: 'timer' }], ['sensing_current', '目前時間', null], ['sensing_username', '用戶名稱', { op: 'username' }]])
-          if (ws.monitors.shown.has(type)) rows.push([name, op ? show2(m.ev(op)) : new Date().toLocaleString('zh-TW')]);
         if (m.thought) rows.unshift(['想著', m.thought]);
         watch.replaceChildren(...rows.map(([k, v]) => h('span', {}, h('b', {}, k), v)));
       };
@@ -153,7 +152,7 @@ export function openWorkbench(root, p, next) {
       finally { if (ws.rendered) ws.monitors.setHidden(m.hidden); if (me === runId) { mark(null); idle(true); } }
     }
     panel.replaceChildren(h('label', { for: 'run-input' }, '輸入'), area, tape,
-      h('div', { class: 'row' }, go, slow, stopBtn), msg, h('h2', {}, '說出的內容'), out, h('h2', {}, '變數和清單'), watch);
+      h('div', { class: 'row' }, go, slow, stopBtn), msg, h('h2', {}, '說出的內容'), out, infoBox, h('h2', {}, '變數和清單'), watch);
     drawTape(tokens(area.value), 0);
   }
 

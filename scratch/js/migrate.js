@@ -14,6 +14,7 @@ export function fromOldState(state) {
     const op = b.type.replace(/^sp_/, ''), node = { op };
     if (!SPEC[op]) throw new Error(`舊積木無法轉換：${b.type}`);
     for (const a of SPEC[op].args) {
+      if (a.type === 'pick') continue;
       if (isBody(a)) node[a.name] = chain(b.inputs?.[a.name]?.block, params);
       else if (isInput(a)) node[a.name] = get(a.name) ?? (a.type === 'bool' ? { op: 'false' } : { op: 'lit', v: '' });
       else { const f = b.fields[a.name]; node[a.name] = a.type === 'menu' ? MENU[f] ?? f : names.get(f.id) ?? f.name; }

@@ -1,6 +1,6 @@
 // 官方 scratch-blocks 的設定、工具箱，以及「積木 ⇄ 語法樹」互轉
 import * as B from '../vendor/scratch-blocks/main.mjs';
-import { SPEC, CATS, isInput, isBody } from './spec.js';
+import { SPEC, CATS, MENUS, REPLACED, opOf, isInput, isBody } from './spec.js';
 import { h, dialog } from './dom.js';
 export { B };
 
@@ -8,7 +8,22 @@ B.ScratchMsgs.setLocale('zh-tw');
 const T = (key) => B.Msg[key] ?? key;
 const HAT = 'event_whenflagclicked';
 const MEDIA = 'vendor/scratch-blocks/media/';
-const OP_OF = new Map(Object.entries(SPEC).map(([op, s]) => [s.type, op]));
+
+// 比賽用積木：官方套件沒有的幾塊，用同一套積木引擎自己定義
+Object.assign(B.Msg, { NEW_VARIABLE: '建立變數', NEW_LIST: '建立新清單', NEW_PROCEDURE: '建立函式' });
+const val = (name, check) => ({ type: 'input_value', name, ...(check && { check }) }), drop = (menu) => ({ type: 'field_dropdown', name: 'OP', options: MENUS[menu] });
+const define = (type, message0, args0, extensions, more) => ({ type, message0, args0, extensions, ...more });
+B.common.defineBlocksWithJsonArray([
+  define('contest_debug', '輸出至訊息視窗 %1', [val('MESSAGE')], ['colours_looks', 'shape_statement']),
+  define('contest_answer', T('SENSING_ANSWER'), [], ['colours_sensing', 'output_string']),
+  define('contest_loop', '重複 %1 %2', [drop('loop'), val('CONDITION', 'Boolean')], ['colours_control', 'shape_statement'], { message1: '%1', args1: [{ type: 'input_statement', name: 'SUBSTACK' }] }),
+  define('contest_flow', '%1', [drop('flow')], ['colours_control', 'shape_end']),
+  define('contest_bool', '%1', [drop('bool')], ['colours_operators', 'output_boolean']),
+  define('contest_compare', '%1 %2 %3', [val('OPERAND1'), drop('compare'), val('OPERAND2')], ['colours_operators', 'output_boolean']),
+  define('contest_logic', '%1 %2 %3', [val('OPERAND1', 'Boolean'), drop('logic'), val('OPERAND2', 'Boolean')], ['colours_operators', 'output_boolean']),
+  define('contest_arithmetic', '%1 %2 %3', [val('NUM1'), drop('arith'), val('NUM2')], ['colours_operators', 'output_number']),
+  define('contest_length', '取得 %1 的長度', [val('STRING')], ['colours_operators', 'output_number']),
+]);
 
 // Scratch 的分類顏色
 const COLOURS = {
@@ -19,7 +34,7 @@ const COLOURS = {
 };
 const styles = Object.fromEntries(Object.entries(COLOURS).map(([k, [colourPrimary, colourSecondary, colourTertiary]]) => [k, { colourPrimary, colourSecondary, colourTertiary, colourQuaternary: colourTertiary }]));
 const theme = new B.Theme('default', styles);
-const THEME_OF = { looks: 'looks', events: 'event', control: 'control', sensing: 'sensing', operators: 'operators', variables: 'data', myBlocks: 'more' };
+const THEME_OF = { looks: 'looks', control: 'control', operators: 'operators', variables: 'data', lists: 'data_lists', myBlocks: 'more' };
 
 const xml = (s) => String(s).replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const def = (a) => (typeof a.def === 'string' && a.def.startsWith('@') ? a.def.slice(1).replace(/^\w+/, (k) => T(k)) : String(a.def));
@@ -29,19 +44,18 @@ function shadow(a, value) {
 }
 
 function toolbox() {
-  const block = (op) => `<block type="${SPEC[op].type}">${SPEC[op].args.filter((a) => a.shadow).map((a) => `<value name="${a.slot}">${shadow(a, def(a))}</value>`).join('')}</block>`;
-  const sep = '<sep gap="36"/>';
+  const block = (op) => `<block type="${SPEC[op].type}">${SPEC[op].args.some((a) => a.type === 'pick') ? `<field name="OP">${op}</field>` : ''}${SPEC[op].args.filter((a) => a.shadow).map((a) => `<value name="${a.slot}">${shadow(a, def(a))}</value>`).join('')}</block>`;
   const items = {
-    looks: ['sayfor', 'say', 'thinkfor', 'think'],
-    control: ['wait', 0, 'repeat', 'forever', 0, 'if', 'ifelse', 'waituntil', 'until', 0, 'stop'],
-    sensing: ['ask', 'answer', 0, 'timer', 'resettimer', 0, 'current', 'days2000', 0, 'username'],
-    operators: ['add', 'sub', 'mul', 'div', 0, 'random', 0, 'gt', 'lt', 'eq', 0, 'and', 'or', 'not', 0, 'join', 'letter', 'length', 'contains', 0, 'mod', 'round', 0, 'math'],
+    special: ['ask', 'answer', 'say'],
+    looks: ['debug'],
+    control: ['if', 'ifelse', 'repeat', 'while', 'until', 'break'],
+    operators: ['bool', 'eq', 'and', 'not', 'add', 'random', 'mod', 'round', 'math', 'join', 'letter', 'length', 'contains'],
   };
   return `<xml>${Object.entries(CATS).map(([id, msg]) => {
-    const [c, , c3] = COLOURS[THEME_OF[id]];
-    const custom = { variables: ' custom="VARIABLE"', myBlocks: ' custom="PROCEDURE"' }[id] ?? '';
-    const body = id === 'events' ? `<block type="${HAT}"/>` : (items[id] ?? []).map((op) => (op ? block(op) : sep)).join('');
-    return `<category name="${xml(T(msg))}" toolboxitemid="${id}" colour="${c}" secondaryColour="${c3}"${custom}>${body}</category>`;
+    const [c, , c3] = COLOURS[THEME_OF[id]] ?? ['#EF4444', '', '#DC2626'];
+    const custom = { variables: ' custom="VARIABLE"', lists: ' custom="LIST"', myBlocks: ' custom="PROCEDURE"' }[id] ?? '';
+    const body = (id === 'special' ? `<block type="${HAT}"/>` : '') + (items[id] ?? []).map(block).join('');
+    return `<category name="${msg}" toolboxitemid="${id}" colour="${c}" secondaryColour="${c3}"${custom}>${body}</category>`;
   }).join('')}</xml>`;
 }
 
@@ -50,25 +64,32 @@ const common = () => ({
   grid: { spacing: 40, length: 2, colour: '#ddd' }, move: { wheel: true, drag: true, scrollbars: true },
 });
 export function injectEditor(el) {
-  const ws = B.inject(el, { ...common(), toolbox: toolbox(), maxInstances: { [HAT]: 1 }, zoom: { controls: true, wheel: true, pinch: true, startScale: 0.675 } });
-  ws.registerToolboxCategoryCallback('VARIABLE', B.ScratchVariables.getVariablesCategory);
+  // 官方把變數和清單放在同一類，這裡分成兩類；沒有舞台，所以不放顯示和隱藏
+  const dataBlocks = (lists) => {
+    const all = B.ScratchVariables.getVariablesCategory(ws), cut = all.findIndex((x) => x.getAttribute('callbackKey') === 'CREATE_LIST');
+    return (lists ? all.slice(cut) : all.slice(0, cut)).filter((x) => !/^data_(show|hide)/.test(x.getAttribute('type') ?? ''));
+  };
+  const ws = B.inject(el, { ...common(), toolbox: '<xml><category name="專用"></category></xml>', maxInstances: { [HAT]: 1 }, zoom: { controls: true, wheel: true, pinch: true, startScale: 0.675 } });
+  ws.registerToolboxCategoryCallback('VARIABLE', () => dataBlocks(false));
+  ws.registerToolboxCategoryCallback('LIST', () => dataBlocks(true));
   ws.registerToolboxCategoryCallback('PROCEDURE', B.ScratchProcedures.getProceduresCategory);
-  // 積木旁的勾選框：變數和清單預設勾選，詢問的答案、計時器等預設不勾；試跑時只顯示勾選的
-  const flyout = ws.getFlyout(), off = new Set(), on = new Set();
+  ws.getFlyout().setRecyclingEnabled(false); // 「重複 當」和「重複 直到」型別相同，回收再用會混在一起
+  ws.updateToolbox(toolbox()); // 分類的內容要先登記，才能放進完整的工具箱
+  // 變數和清單旁的勾選框預設勾選；試跑時只顯示勾選的
+  const flyout = ws.getFlyout(), off = new Set();
   const isData = (b) => b.type === 'data_variable' || b.type === 'data_listcontents';
-  const sync = () => { for (const b of flyout.getWorkspace().getTopBlocks()) flyout.setCheckboxState(b.id, isData(b) ? !off.has(b.id) : on.has(b.type)); };
+  const sync = () => { for (const b of flyout.getWorkspace().getTopBlocks()) if (isData(b)) flyout.setCheckboxState(b.id, !off.has(b.id)); };
   flyout.getWorkspace().addChangeListener((e) => {
     if (e.element !== 'checkbox') return;
     const b = flyout.getWorkspace().getBlockById(e.blockId);
-    if (b) (isData(b) ? off : on)[isData(b) !== e.newValue ? 'add' : 'delete'](isData(b) ? b.id : b.type);
+    if (b && isData(b)) off[e.newValue ? 'delete' : 'add'](b.id);
   });
   const key = (v) => (v.getType() === 'list' ? 'l:' : 'v:') + v.getName();
   ws.monitors = {
-    shown: on,
     hidden: () => new Set(ws.getVariableMap().getAllVariables().filter((v) => off.has(v.getId())).map(key)),
     setHidden(keys) { for (const v of ws.getVariableMap().getAllVariables()) off[keys.has(key(v)) ? 'add' : 'delete'](v.getId()); sync(); },
   };
-  // 變數、清單、函式積木有增減時，更新工具箱
+  // 變數、清單、函式有增減時，更新工具箱
   let timer;
   const refresh = () => { clearTimeout(timer); timer = setTimeout(() => { const tb = ws.getToolbox(); if (!ws.rendered || !tb) return; tb.runAfterRerender(sync); tb.forceRerender(); }, 30); };
   const E = B.Events, isProto = (x) => x === 'procedures_prototype' || x === 'procedures_definition';
@@ -89,7 +110,7 @@ B.dialog.setPrompt((text, value, done) => { dialog({ title: text, input: true, v
 B.ScratchVariables.setPromptHandler((message, value, done, title) => {
   dialog({ title: title || message, text: title ? message : '', input: true, value }).then((v) => done(v ?? '', [], {}));
 });
-// 「建立一個積木」
+// 「建立函式」
 B.ScratchProcedures.externalProcedureDefCallback = (mutation, done) => {
   const area = h('div', { class: 'proc-area' });
   let result = null, ws = null;
@@ -97,7 +118,7 @@ B.ScratchProcedures.externalProcedureDefCallback = (mutation, done) => {
   const card = (title, sub, icon, method) => h('button', { type: 'button', class: 'proc-card', onclick: add(method) }, h('span', { class: 'proc-icon ' + icon, 'aria-hidden': 'true' }, icon === 'label' ? 'text' : ''), h('b', {}, title), sub && h('small', {}, sub));
   const warp = h('input', { type: 'checkbox', onchange: () => root.setWarp(warp.checked) });
   const box = h('dialog', { class: 'dlg proc-dlg', onclose: () => { B.WidgetDiv.hide(); const main = B.getMainWorkspace(); if (main) B.getFocusManager().focusTree(main); ws.dispose(); box.remove(); if (result) done(result); } },
-    h('h2', {}, '建立一個積木'), area,
+    h('h2', {}, '建立函式'), area,
     h('div', { class: 'proc-cards' }, card('添加輸入方塊', '數字或文字', 'round', 'addStringNumberExternal'), card('添加輸入方塊', '布林值', 'hex', 'addBooleanExternal'), card('添加說明文字', '', 'label', 'addLabelExternal')),
     h('label', { class: 'row' }, warp, '執行完畢再更新畫面'),
     h('div', { class: 'row end' }, h('button', { type: 'button', onclick: () => box.close() }, '取消'), h('button', { type: 'button', class: 'primary', onclick: () => { B.WidgetDiv.hide(); result = root.mutationToDom(true); box.close(); } }, '確定')));
@@ -128,11 +149,12 @@ export function label(node) {
   if (node.op === 'call') return slots(node.name);
   if (node.op === 'arg' || node.op === 'argb') return node.N;
   const s = SPEC[node.op];
-  if (s.msg === '%1') return node.V ?? node.L;
+  if (s.msg === '%1' && (node.V ?? node.L)) return node.V ?? node.L;
   const args = s.args.filter((a) => !isBody(a));
   if (node.op === 'stop') return `${T(s.msg)} ${T(args[0].options[node.M])}`;
   const text = T(s.msg).replace(/%(\d)/g, (_, i) => {
     const a = args[i - 1];
+    if (a.type === 'pick') return MENUS[a.menu].find((x) => x[1] === node.op)[0];
     return a.type === 'menu' ? T(a.options[node[a.name]]) : a.type === 'var' || a.type === 'list' ? node[a.name] : a.type === 'bool' ? '⬡' : '◯';
   });
   return (node.op === 'ifelse' ? `${text} ${T('CONTROL_ELSE')}` : text).trim();
@@ -146,11 +168,12 @@ export function toProgram(ws) {
       const kinds = b.getProcCode().match(/%[sbn]/g) ?? [];
       return { op: 'call', id: b.id, name: b.getProcCode(), args: b.argumentIds_.map((x, i) => { const c = b.getInputTargetBlock(x); return c ? read(c) : kinds[i] === '%b' ? { op: 'false' } : { op: 'lit', v: '' }; }) };
     }
-    const op = OP_OF.get(b.type);
+    const op = opOf(b.type, b.getField('OP')?.getValue());
     if (!op) throw new Error(`不支援的積木：${b.type}`);
     if (op === 'arg' || op === 'argb') return { op, id: b.id, N: b.getFieldValue('VALUE') };
     const node = { op, id: b.id };
     for (const a of SPEC[op].args) {
+      if (a.type === 'pick') continue;
       if (isBody(a)) node[a.name] = chain(b.getInputTargetBlock(a.slot));
       else if (isInput(a)) { const c = b.getInputTargetBlock(a.slot); node[a.name] = c ? read(c) : a.type === 'bool' ? { op: 'false' } : { op: 'lit', v: '' }; }
       else node[a.name] = a.type === 'menu' ? b.getFieldValue(a.slot) : b.getField(a.slot).getText();
@@ -189,6 +212,7 @@ export function toXml(prog, limit = Infinity) {
     const inner = s.args.map((a) => {
       if (isInput(a)) return value(a.slot, e[a.name], a);
       if (isBody(a)) { const c = chain(e[a.name]); return c && `<statement name="${a.slot}">${c}</statement>`; }
+      if (a.type === 'pick') return `<field name="OP">${e.op}</field>`;
       return a.type === 'menu' ? `<field name="${a.slot}">${xml(e[a.name])}</field>` : field(a.slot, e[a.name], a.type === 'list' ? 'list' : '');
     }).join('');
     return wrap(s.type, inner);
@@ -220,6 +244,13 @@ export const EMPTY = `<xml><block type="${HAT}" x="40" y="40"/></xml>`;
 
 export function load(ws, text) {
   const dom = B.utils.xml.textToDom(text);
+  // 以前存檔裡的官方積木，換成對應的比賽用積木（輸入欄位名稱相同）
+  for (const el of dom.querySelectorAll('block')) {
+    const to = REPLACED[el.getAttribute('type')];
+    if (!to) continue;
+    el.setAttribute('type', to[0]);
+    if (to[1]) { const f = B.utils.xml.createElement('field'); f.setAttribute('name', 'OP'); f.textContent = to[1]; el.prepend(f); }
+  }
   B.Events.disable();
   try { B.clearWorkspaceAndLoadFromXml(dom, ws); } finally { B.Events.enable(); }
   ws.clearUndo();
@@ -230,15 +261,23 @@ export const save = (ws) => B.utils.xml.domToText(B.Xml.workspaceToDom(ws));
 // ---- 操作指引：找出和示範解答第一個不同的地方 ----
 export function nextStep(ws, target) {
   const { hasHat, main: mine } = toProgram(ws);
-  if (!hasHat) return { cat: 'events', text: `從【${T(CATS.events)}】拿「${T('EVENT_WHENFLAGCLICKED').replace(/ *%1 */, '綠旗')}」` };
+  if (!hasHat) return { cat: 'special', text: `從【${CATS.special}】拿「${T('EVENT_WHENFLAGCLICKED').replace(/ *%1 */, '綠旗')}」` };
   const hasVar = (name, type) => ws.getVariableMap().getVariablesOfType(type).some((v) => v.getName() === name);
   const take = (node, where) => {
     const s = SPEC[node.op];
     for (const a of s.args) {
-      if (a.type === 'var' && !hasVar(node.V, '')) return { cat: 'variables', text: `到【${T(CATS.variables)}】按「${T('NEW_VARIABLE')}」，取名「${node.V}」` };
-      if (a.type === 'list' && !hasVar(node.L, 'list')) return { cat: 'variables', text: `到【${T(CATS.variables)}】按「${T('NEW_LIST')}」，取名「${node.L}」` };
+      if (a.type === 'var' && !hasVar(node.V, '')) return { cat: 'variables', text: `到【${CATS.variables}】按「${T('NEW_VARIABLE')}」，取名「${node.V}」` };
+      if (a.type === 'list' && !hasVar(node.L, 'list')) return { cat: 'lists', text: `到【${CATS.lists}】按「${T('NEW_LIST')}」，取名「${node.L}」` };
     }
-    return { cat: s.cat, text: `從【${T(CATS[s.cat])}】拿「${label(node)}」，${where}` };
+    // 工具箱裡的積木選單停在第一項，名稱要照學生看到的樣子說
+    const p = s.args.find((a) => a.type === 'pick');
+    const shown = p ? { ...node, op: node.op === 'until' ? 'until' : MENUS[p.menu][0][1] } : node;
+    return { cat: s.cat, text: `從【${CATS[s.cat]}】拿「${label(shown)}」，${where}` };
+  };
+  // 拿對積木但選單不對
+  const wrongPick = (m, t) => {
+    const p = SPEC[t.op]?.args.find((a) => a.type === 'pick');
+    return p && m.op !== t.op && SPEC[m.op]?.type === SPEC[t.op].type ? { id: m.id, text: `把「${label(m)}」的選單改成「${MENUS[p.menu].find((x) => x[1] === t.op)[0]}」` } : null;
   };
   const cmpExpr = (m, t, owner, nth) => {
     const slot = nth ? `「${label(owner)}」的第 ${nth} 個空格` : `「${label(owner)}」的空格`;
@@ -246,12 +285,12 @@ export function nextStep(ws, target) {
       if (m.op !== 'lit') return { id: m.id, text: `把${slot}裡的「${label(m)}」拿走，改成 ${t.v}` };
       return m.v === t.v ? null : { id: owner.id, text: `把${slot}改成 ${t.v}` };
     }
-    return m.op !== t.op ? take(t, `放進${slot}`) : cmpNode(m, t);
+    return m.op !== t.op ? wrongPick(m, t) ?? take(t, `放進${slot}`) : cmpNode(m, t);
   };
   const cmpNode = (m, t) => {
     const args = SPEC[t.op].args;
     // 先看選單，變數或功能選對了再看格子
-    for (const a of args) if (!isInput(a) && !isBody(a) && m[a.name] !== t[a.name]) {
+    for (const a of args) if (a.name && !isInput(a) && !isBody(a) && m[a.name] !== t[a.name]) {
       if ((a.type === 'var' && !hasVar(t.V, '')) || (a.type === 'list' && !hasVar(t.L, 'list'))) return take(t, '');
       return { id: m.id, text: `把「${label(m)}」的選單改成「${a.type === 'menu' ? T(a.options[t[a.name]]) : t[a.name]}」` };
     }
@@ -267,6 +306,8 @@ export function nextStep(ws, target) {
   };
   const cmpList = (ml, tl, firstWhere) => {
     for (let i = 0; i < tl.length; i++) {
+      const wrong = ml[i] && wrongPick(ml[i], tl[i]);
+      if (wrong) return wrong;
       if (!ml[i] || ml[i].op !== tl[i].op) return take(tl[i], i ? `接在「${label(tl[i - 1])}」下面` : firstWhere);
       const r = cmpNode(ml[i], tl[i]);
       if (r) return r;

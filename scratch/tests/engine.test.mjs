@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { BUILTIN, UNITS } from '../js/problems.js';
-import { runAll, grade, compare, normalize } from '../js/engine.js';
+import { Machine, runAll, grade, compare, normalize } from '../js/engine.js';
 import { toPython } from '../js/python.js';
 
 const L = (v) => ({ op: 'lit', v: String(v) });
@@ -82,4 +82,17 @@ test('數學函數與等待、計時器', () => {
   assert.equal(runAll(main({ op: 'waituntil', C: { op: 'gt', A: { op: 'timer' }, B: L(1) } }, { op: 'sayfor', A: L('好'), N: L(9) }, { op: 'think', A: L('嗯') }), '').output, '好');
   assert.ok(Date.now() - t0 < 1000, '評分時不會真的等待');
   assert.match(runAll(main({ op: 'waituntil', C: { op: 'false' } }), '').error, /太久/);
+});
+
+test('中斷循環、繼續下一個循環、重複當、比較與次方', () => {
+  const V = { op: 'var', V: 'i' }, inc = { op: 'change', V: 'i', A: L(1) }, say = { op: 'say', A: V };
+  const lt = (n) => ({ op: 'lt', A: V, B: L(n) }), when = (op, n, s) => ({ op: 'if', C: { op, A: V, B: L(n) }, DO: [{ op: s }] });
+  assert.equal(runAll(main({ op: 'while', C: lt(9), DO: [inc, when('eq', 2, 'continue'), when('ge', 5, 'break'), say] }), '').output, '1\n3\n4');
+  assert.equal(runAll(main({ op: 'repeat', N: L(2), DO: [{ op: 'repeat', N: L(3), DO: [inc, { op: 'break' }] }] }, say), '').output, '2');
+  assert.match(runAll(main({ op: 'break' }), '').error, /要放在「重複」裡面/);
+  assert.match(runAll({ main: [{ op: 'repeat', N: L(1), DO: [{ op: 'call', name: 'f', args: [] }] }], procs: [{ name: 'f', params: [], body: [{ op: 'break' }] }] }, '').error, /要放在/);
+  const m = new Machine(main({ op: 'debug', A: L('嗨') }, say)); for (const _ of m.run());
+  assert.deepEqual([m.messages, m.output], [['嗨'], ['0']]);
+  const b = (op) => val({ op: 'join', A: { op, A: L(2), B: L(2) }, B: L('') });
+  assert.deepEqual([b('ne'), b('le'), b('ge'), b('pow'), val({ op: 'join', A: { op: 'bool', M: 'true' }, B: L('') })], ['false', 'true', 'true', '4', 'true']);
 });

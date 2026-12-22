@@ -1,8 +1,10 @@
 // 執行引擎：直接走訪積木語法樹，不使用 eval。值的規則比照 Scratch（文字與數字自動轉換）。
 export const LIMITS = { steps: 400000, ms: 3000, text: 100000, list: 20000, lines: 2000, depth: 400 };
 export class RunError extends Error {}
+class Jump { constructor(next) { this.next = next; } } // 中斷循環、繼續下一個循環
 class Stop { constructor(all) { this.all = all; } }
 
+const OUTSIDE = '「中斷循環」和「繼續下一個循環」要放在「重複」裡面。';
 const isBlank = (v) => typeof v === 'string' && v.trim() === '';
 export function num(v) {
   const x = typeof v === 'number' ? v : Number(v);
@@ -44,7 +46,7 @@ export class Machine {
     Object.assign(this, { program, input, interactive, username });
     this.pos = 0; this.vars = new Map(); this.lists = new Map();
     this.answer = ''; this.output = []; this.frames = []; this.steps = 0; this.missing = 0;
-    this.hidden = new Set(); this.thought = ''; this.waited = 0; this.timerStart = this.now();
+    this.hidden = new Set(); this.messages = []; this.thought = ''; this.waited = 0; this.timerStart = this.now();
     this.procs = new Map(program.procs.map((p) => [p.name, p]));
     this.deadline = interactive ? Infinity : Date.now() + LIMITS.ms;
   }
@@ -59,13 +61,14 @@ export class Machine {
   }
   tick() {
     if (++this.steps > LIMITS.steps || (this.steps % 1024 === 0 && Date.now() > this.deadline))
-      throw new RunError('程式跑太久了，可能是停不下來的迴圈。檢查「重複直到」的條件有沒有機會成立。');
+      throw new RunError('程式跑太久了，可能是停不下來的迴圈。檢查「重複」的條件有沒有機會改變。');
   }
   ev(e) {
     const N = (k) => num(this.ev(e[k])), S = (k) => this.text(this.ev(e[k]));
     switch (e.op) {
       case 'lit': return e.v;
       case 'false': return false;
+      case 'bool': return e.M === 'true';
       case 'answer': return this.answer;
       case 'var': return this.vars.get(e.V) ?? 0;
       case 'arg': return this.frames.at(-1)?.get(e.N) ?? 0;
@@ -78,6 +81,7 @@ export class Machine {
       case 'sub': return N('A') - N('B');
       case 'mul': return N('A') * N('B');
       case 'div': return N('A') / N('B');
+      case 'pow': return N('A') ** N('B');
       case 'mod': { const a = N('A'), m = N('B'); const r = a % m; return r !== 0 && r < 0 !== m < 0 ? r + m : r; }
       case 'random': {
         const a = N('A'), z = N('B'), lo = Math.min(a, z), hi = Math.max(a, z);
@@ -86,6 +90,9 @@ export class Machine {
       case 'lt': return compare(this.ev(e.A), this.ev(e.B)) < 0;
       case 'gt': return compare(this.ev(e.A), this.ev(e.B)) > 0;
       case 'eq': return compare(this.ev(e.A), this.ev(e.B)) === 0;
+      case 'ne': return compare(this.ev(e.A), this.ev(e.B)) !== 0;
+      case 'le': return compare(this.ev(e.A), this.ev(e.B)) <= 0;
+      case 'ge': return compare(this.ev(e.A), this.ev(e.B)) >= 0;
       case 'and': return this.ev(e.A) && this.ev(e.B);
       case 'or': return this.ev(e.A) || this.ev(e.B);
       case 'not': return !this.ev(e.A);
@@ -106,9 +113,13 @@ export class Machine {
   // 每執行一個積木就 yield 一次，讓畫面可以做慢動作
   *run() {
     try { yield* this.block(this.program.main); }
-    catch (e) { if (!(e instanceof Stop)) throw e; }
+    catch (e) { if (e instanceof Jump) throw new RunError(OUTSIDE); if (!(e instanceof Stop)) throw e; }
   }
   *block(list) { for (const s of list) { this.tick(); yield { type: 'step', id: s.id }; yield* this.exec(s); } }
+  // 跑一次迴圈內容；遇到「中斷循環」回傳 true
+  *body(list) {
+    try { yield* this.block(list); } catch (e) { if (!(e instanceof Jump)) throw e; return !e.next; }
+  }
   *exec(s) {
     switch (s.op) {
       case 'say': case 'sayfor':
@@ -116,6 +127,10 @@ export class Machine {
         this.output.push(this.text(this.ev(s.A)));
         if (s.op === 'sayfor') yield* this.pause(Math.max(0, num(this.ev(s.N))) * 1000);
         return;
+      case 'debug': // 訊息視窗只給自己看，不算輸出
+        if (this.messages.length >= LIMITS.lines) throw new RunError('訊息太多行了，檢查迴圈會不會停。');
+        this.messages.push(this.text(this.ev(s.A))); return;
+      case 'break': case 'continue': throw new Jump(s.op === 'continue');
       case 'think': case 'thinkfor': // 「想著」只顯示，不算輸出
         this.thought = this.text(this.ev(s.A));
         if (s.op === 'thinkfor') { yield* this.pause(Math.max(0, num(this.ev(s.N))) * 1000); this.thought = ''; }
@@ -140,11 +155,13 @@ export class Machine {
       case 'ifelse': yield* this.block(this.ev(s.C) ? s.DO : s.ELSE); return;
       case 'repeat': {
         const times = Math.round(num(this.ev(s.N)));
-        for (let i = 0; i < times; i++) { this.tick(); yield* this.block(s.DO); }
+        for (let i = 0; i < times; i++) { this.tick(); if (yield* this.body(s.DO)) break; }
         return;
       }
-      case 'until': while (!this.ev(s.C)) { this.tick(); yield { type: 'step', id: s.id }; yield* this.block(s.DO); } return;
-      case 'forever': for (;;) { this.tick(); yield { type: 'step', id: s.id }; yield* this.block(s.DO); }
+      case 'while': case 'until':
+        while (!this.ev(s.C) === (s.op === 'until')) { this.tick(); yield { type: 'step', id: s.id }; if (yield* this.body(s.DO)) break; }
+        return;
+      case 'forever': for (;;) { this.tick(); yield { type: 'step', id: s.id }; if (yield* this.body(s.DO)) return; }
       case 'stop': if (s.M !== 'other scripts in sprite') throw new Stop(s.M === 'all'); return;
       case 'ladd': case 'lins': {
         const l = this.list(s.L), v = this.ev(s.A);
@@ -165,11 +182,11 @@ export class Machine {
       case 'call': {
         const p = this.procs.get(s.name);
         if (!p) return;
-        if (this.frames.length >= LIMITS.depth) throw new RunError('函式積木一直呼叫自己，停不下來。');
+        if (this.frames.length >= LIMITS.depth) throw new RunError('函式一直呼叫自己，停不下來。');
         const vals = s.args.map((a) => this.ev(a));
         this.frames.push(new Map(p.params.map((k, i) => [k, vals[i] ?? ''])));
         try { yield* this.block(p.body); }
-        catch (e) { if (!(e instanceof Stop) || e.all) throw e; }
+        catch (e) { if (e instanceof Jump) throw new RunError(OUTSIDE); if (!(e instanceof Stop) || e.all) throw e; }
         finally { this.frames.pop(); }
         return;
       }

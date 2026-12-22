@@ -1,12 +1,12 @@
 // 積木語法樹 → Python（給學生對照用）。先推斷哪些變數、清單放的是數字，再決定哪裡要加 int()。
 import { SPEC, isInput, isBody } from './spec.js';
 
-const NUM_OPS = new Set(['add', 'sub', 'mul', 'div', 'mod', 'random', 'round', 'math', 'length', 'llen', 'lindex', 'timer', 'current', 'days2000']);
-const BOOL_OPS = new Set(['lt', 'eq', 'gt', 'and', 'or', 'not', 'contains', 'lhas', 'false', 'argb']);
+const NUM_OPS = new Set(['add', 'sub', 'mul', 'div', 'pow', 'mod', 'random', 'round', 'math', 'length', 'llen', 'lindex', 'timer', 'current', 'days2000']);
+const BOOL_OPS = new Set(['lt', 'eq', 'gt', 'ne', 'le', 'ge', 'bool', 'and', 'or', 'not', 'contains', 'lhas', 'false', 'argb']);
 const KEYWORDS = new Set('False None True and as assert async await break class continue def del elif else except finally for from global if import in is lambda nonlocal not or pass raise return try while with yield print input int str len range round abs math random answer'.split(' '));
 const isNumText = (v) => String(v).trim() !== '' && !Number.isNaN(Number(v));
 
-// 函式積木名稱「畫 %s 顆星」→ 畫_顆星
+// 函式名稱「畫 %s 顆星」→ 畫_顆星
 const pyName = (code) => code.replace(/%[sbn]/g, ' ').trim().replace(/\s+/g, '_') || '函式';
 
 export function toPython(prog) {
@@ -38,7 +38,7 @@ export function toPython(prog) {
     if (e.op === 'set') fact('v:' + e.V).assigned.push(e.A);
     if (e.op === 'change') fact('v:' + e.V).used = true;
     if (['ladd', 'lins', 'lset'].includes(e.op)) fact('l:' + e.L).assigned.push(e.A);
-    if (e.op === 'lt' || e.op === 'gt') { use(e.A); use(e.B); }
+    if (['lt', 'gt', 'le', 'ge'].includes(e.op)) { use(e.A); use(e.B); }
     for (const a of s.args) {
       if (isInput(a)) { if (a.type === 'num') use(e[a.name]); visit(e[a.name]); }
       if (isBody(a)) e[a.name].forEach(visit);
@@ -85,13 +85,14 @@ export function toPython(prog) {
   };
   const bin = (e, sym, p, f = asNum) => [`${wrap(f(e.A), p)} ${sym} ${wrap(f(e.B), p + 1)}`, p];
   const cmp = (e, sym) => {
-    if (e.op !== 'eq') return bin(e, sym, 4);
+    if (e.op !== 'eq' && e.op !== 'ne') return bin(e, sym, 4);
     const ta = type(e.A), tb = type(e.B);
     return bin(e, sym, 4, ta === 'num' || tb === 'num' ? (ta === 'str' || tb === 'str' ? asStr : asNum) : raw);
   };
   function expr(e) {
     switch (e.op) {
       case 'lit': return [q(e.v), 9];
+      case 'bool': return [e.M === 'true' ? 'True' : 'False', 9];
       case 'false': return ['False', 9];
       case 'answer': return ['answer', 9];
       case 'var': return [id('v:', e.V), 9];
@@ -105,11 +106,15 @@ export function toPython(prog) {
       case 'sub': return bin(e, '-', 5);
       case 'mul': return bin(e, '*', 6);
       case 'div': return bin(e, '/', 6);
+      case 'pow': return [`${wrap(asNum(e.A), 8)} ** ${wrap(asNum(e.B), 7)}`, 7];
       case 'mod': return bin(e, '%', 6);
       case 'random': imports.add('random'); return [`random.randint(${asNum(e.A)[0]}, ${asNum(e.B)[0]})`, 9];
       case 'lt': return cmp(e, '<');
       case 'gt': return cmp(e, '>');
       case 'eq': return cmp(e, '==');
+      case 'ne': return cmp(e, '!=');
+      case 'le': return cmp(e, '<=');
+      case 'ge': return cmp(e, '>=');
       case 'and': return [`${wrap(expr(e.A), 2)} and ${wrap(expr(e.B), 2)}`, 2];
       case 'or': return [`${wrap(expr(e.A), 1)} or ${wrap(expr(e.B), 1)}`, 1];
       case 'not': return negate(e.A);
@@ -139,6 +144,9 @@ export function toPython(prog) {
     if (e.op === 'lt') return cmp(e, '>=');
     if (e.op === 'gt') return cmp(e, '<=');
     if (e.op === 'eq') return cmp(e, '!=');
+    if (e.op === 'ne') return cmp(e, '==');
+    if (e.op === 'le') return cmp(e, '>');
+    if (e.op === 'ge') return cmp(e, '<');
     if (e.op === 'not') return expr(e.A);
     if (e.op === 'false') return ['True', 9];
     return [`not ${wrap(expr(e), 4)}`, 3];
@@ -151,6 +159,10 @@ export function toPython(prog) {
     const l = s.L !== undefined ? id('l:', s.L) : '';
     const v = s.V !== undefined ? id('v:', s.V) : '';
     switch (s.op) {
+      case 'debug': return emit(d, `print(${raw(s.A)[0]})  # 輸出至訊息視窗，評分時不算`);
+      case 'break': return emit(d, 'break');
+      case 'continue': return emit(d, 'continue');
+      case 'while': emit(d, `while ${expr(s.C)[0]}:`); return block(s.DO, d + 1);
       case 'think': case 'thinkfor': emit(d, `# 想著：${String(raw(s.A)[0]).replace(/\n/g, ' ')}`); return emit(d, 'pass');
       case 'wait': imports.add('time'); return emit(d, `time.sleep(${asNum(s.N)[0]})`);
       case 'waituntil': emit(d, `while ${negate(s.C)[0]}:`); return emit(d + 1, 'pass');

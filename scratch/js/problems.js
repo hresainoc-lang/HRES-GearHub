@@ -13,7 +13,7 @@ const repeat = (N, ...DO) => ({ op: 'repeat', N: lit(N), DO });
 const until = (C, ...DO) => ({ op: 'until', C, DO });
 const when = (C, ...DO) => ({ op: 'if', C, DO });
 const either = (C, DO, ELSE) => ({ op: 'ifelse', C, DO, ELSE });
-const [add, sub, mul, div, mod, lt, eq, gt, join] = ['add', 'sub', 'mul', 'div', 'mod', 'lt', 'eq', 'gt', 'join'].map(two);
+const [add, sub, mul, div, mod, lt, eq, gt, ge, join] = ['add', 'sub', 'mul', 'div', 'mod', 'lt', 'eq', 'gt', 'ge', 'join'].map(two);
 const [or, and] = ['or', 'and'].map(raw2);
 const not = (A) => ({ op: 'not', A });
 const round = (A) => ({ op: 'round', A });
@@ -84,8 +84,8 @@ export const UNITS = [
       solution: [ask('輸入一個數'), either(eq(mod(answer, 2), 0), [say('雙數')], [say('單數')])] },
     { id: 'pass', title: '及格了嗎', level: 1, desc: '輸入分數，60 分以上（包含 60）說「及格」，不到 60 說「再加油」。',
       inputs: ['75', '60', '59', '0', '100'], solve: ([n]) => (n >= 60 ? '及格' : '再加油'),
-      hint: '沒有「大於或等於」的積木，換個方向想：小於 60 就是不及格。',
-      solution: [ask('幾分'), either(lt(answer, 60), [say('再加油')], [say('及格')])] },
+      hint: '比較積木中間的「=」可以點開，改成「≥」就是大於或等於。',
+      solution: [ask('幾分'), either(ge(answer, 60), [say('及格')], [say('再加油')])] },
     { id: 'password', title: '通關密語', level: 1, desc: '通關密語是「芝麻開門」。輸入一句話，答對說「請進」，答錯說「不對喔」。',
       inputs: ['芝麻開門', '西瓜開門', '開門', '芝麻'], solve: ([s]) => (s === '芝麻開門' ? '請進' : '不對喔'),
       hint: '等號也可以用來比較文字。',
@@ -163,7 +163,7 @@ export const UNITS = [
     { id: 'double', title: '加倍存錢', level: 3, desc: '第一天存 1 元，之後每天存前一天的 2 倍。輸入目標金額，說出第幾天會存到（總共大於或等於目標）。',
       inputs: ['10', '1', '7', '8', '1000'], solve: ([t]) => { let d = 0, all = 0; while (all < t) { all += 2 ** d; d++; } return d; },
       hint: '要記三件事：總共多少、今天存多少、第幾天。用「重複直到」總共不小於目標。',
-      solution: [...read('目標', '目標多少元'), set('總共', 0), set('今天', 1), set('天', 0), until(not(lt(v('總共'), v('目標'))), change('總共', v('今天')), set('今天', mul(v('今天'), 2)), change('天', 1)), say(v('天'))] },
+      solution: [...read('目標', '目標多少元'), set('總共', 0), set('今天', 1), set('天', 0), until(ge(v('總共'), v('目標')), change('總共', v('今天')), set('今天', mul(v('今天'), 2)), change('天', 1)), say(v('天'))] },
   ] },
   { name: '找規律', about: '迴圈加上判斷，解出更多問題', problems: [
     { id: 'max', title: '跳遠冠軍', level: 1, demo: true, desc: '先輸入人數 N，再輸入 N 個跳遠成績（公分）。說出最遠的成績。',
@@ -177,7 +177,7 @@ export const UNITS = [
     { id: 'countpass', title: '幾個人及格', level: 1, desc: '先輸入人數 N，再輸入 N 個分數。說出有幾個人及格（60 分以上，包含 60）。',
       inputs: ['4 80 59 60 30', '2 0 10', '3 100 90 80', '1 60'], solve: ([, ...a]) => nums(a).filter((x) => x >= 60).length,
       hint: '先設一個變數「人數」是 0，遇到及格的就改變 1。',
-      solution: [ask('幾個人'), set('人數', 0), repeat(answer, ask('分數'), when(not(lt(answer, 60)), change('人數', 1))), say(v('人數'))] },
+      solution: [ask('幾個人'), set('人數', 0), repeat(answer, ask('分數'), when(ge(answer, 60), change('人數', 1))), say(v('人數'))] },
     { id: 'votes', title: '數選票', level: 1, desc: '先輸入候選人的名字，再輸入票數 N，接著是 N 張票上的名字。說出這位候選人得到幾票。',
       inputs: ['小美 4 小美 阿德 小美 小安', '阿德 2 小美 小安', '小安 3 小安 小安 小安', '小美 1 小美'], solve: ([w, , ...a]) => a.filter((x) => x === w).length,
       hint: '把候選人的名字存在變數裡，每讀一張票就比一次。',
@@ -223,7 +223,7 @@ export const UNITS = [
     { id: 'find', title: '找座位', level: 1, desc: '先輸入 N，再輸入 N 個名字（依座位順序，不會重複），最後輸入要找的名字。說出他坐第幾個；找不到就說「找不到」。',
       inputs: ['3 小安 阿德 小美 阿德', '2 小安 阿德 大華', '1 小美 小美', '4 A B C D D'],
       solve: (a) => { const n = +a[0], i = a.slice(1, n + 1).indexOf(a[n + 1]); return i < 0 ? '找不到' : i + 1; },
-      hint: '變數分類裡有「在清單裡的項目編號」積木，找不到時會得到 0。',
+      hint: '清單分類裡有「在清單裡的項目編號」積木，找不到時會得到 0。',
       solution: [ask('有幾個人'), repeat(answer, ask('名字'), ladd(answer, '座位')), ask('要找誰'), set('位置', { op: 'lindex', A: answer, L: '座位' }),
         either(eq(v('位置'), 0), [say('找不到')], [say(v('位置'))])] },
     { id: 'above', title: '超過平均', level: 2, desc: '先輸入 N，再輸入 N 個分數。說出有幾個分數比平均高。',
@@ -259,20 +259,20 @@ export const UNITS = [
           change('i', 1))),
         set('i', 1), repeat(llen('隊伍'), say(item(v('i'), '隊伍')), change('i', 1))] },
   ] },
-  { name: '函式積木', about: '把常用的步驟做成自己的積木，再拿來用', problems: [
-    { id: 'morning', title: '早安積木', level: 1, desc: '輸入三個名字，分別說「早安，」加上名字，每人一行。請做一個函式積木來說早安。',
+  { name: '函式', about: '把常用的步驟做成一個函式，再拿來用', problems: [
+    { id: 'morning', title: '早安積木', level: 1, desc: '輸入三個名字，分別說「早安，」加上名字，每人一行。請做一個函式來說早安。',
       inputs: ['小安 阿德 小美', 'A B C', '一 二 三'], solve: (a) => a.map((x) => '早安，' + x),
-      hint: '定義一個積木「早安」，加一個參數「誰」，再用三次。',
+      hint: '建立函式「早安」，加一個參數「誰」，再用三次。',
       procs: [{ name: '早安', params: ['誰'], body: [say(join('早安，', v('誰')))] }],
       solution: [ask('第一個人'), call('早安', answer), ask('第二個人'), call('早安', answer), ask('第三個人'), call('早安', answer)] },
     { id: 'frame', title: '上下框線', level: 1, desc: '輸入一個詞。第一行說「-----」，第二行說這個詞，第三行說「-----」。框線是 5 個減號。',
       inputs: ['公告', 'HELLO', '和仁'], solve: ([s]) => ['-----', s, '-----'],
-      hint: '沒有參數的函式積木也很好用：把畫線做成一個積木，用兩次。',
+      hint: '沒有參數的函式也很好用：把畫線做成一個函式，用兩次。',
       procs: [{ name: '畫線', params: [], body: [say('-----')] }],
       solution: [ask('輸入詞'), call('畫線'), say(answer), call('畫線')] },
     { id: 'stars', title: '星星階梯', level: 1, demo: false, desc: '輸入 N，說出 N 行星星：第 1 行 1 顆、第 2 行 2 顆……第 N 行 N 顆。',
       inputs: ['3', '1', '5', '8'], solve: ([n]) => Array.from({ length: +n }, (_, i) => '*'.repeat(i + 1)),
-      hint: '做一個函式積木「畫星星」，參數是要畫幾顆。',
+      hint: '做一個函式「畫星星」，參數是要畫幾顆。',
       procs: [{ name: '畫星星', params: ['顆數'], body: [set('一行', ''), repeat(v('顆數'), set('一行', join(v('一行'), '*'))), say(v('一行'))] }],
       solution: [ask('幾行'), set('i', 1), repeat(answer, call('畫星星', v('i')), change('i', 1))] },
     { id: 'pairs', title: '三場比賽', level: 1, desc: '輸入三場比賽兩隊的分數（共 6 個數）。每場說出比較高的分數，每場一行。',
@@ -282,17 +282,17 @@ export const UNITS = [
       solution: [repeat(3, ...read('a', '甲隊分數'), ask('乙隊分數'), call('說較大的', v('a'), answer))] },
     { id: 'block', title: '磚牆', level: 2, desc: '輸入寬 W 和高 H，說出 H 行，每行有 W 個 #。',
       inputs: ['4 2', '1 1', '3 5', '10 3'], solve: ([w, h]) => Array(+h).fill('#'.repeat(w)),
-      hint: '函式積木負責說出一整行，主程式決定要說幾行。',
+      hint: '函式負責說出一整行，主程式決定要說幾行。',
       procs: [{ name: '一排磚', params: ['寬'], body: [set('一行', ''), repeat(v('寬'), set('一行', join(v('一行'), '#'))), say(v('一行'))] }],
       solution: [...read('w', '寬'), ask('高'), repeat(answer, call('一排磚', v('w')))] },
     { id: 'hourglass', title: '沙漏', level: 2, desc: '輸入 N，先說 N 顆星、N-1 顆……一直到 1 顆，再從 2 顆說回 N 顆，每行一種。',
       inputs: ['3', '1', '2', '5'], solve: ([n]) => { const r = []; for (let i = +n; i >= 1; i--) r.push('*'.repeat(i)); for (let i = 2; i <= n; i++) r.push('*'.repeat(i)); return r; },
-      hint: '用「星星階梯」的函式積木，主程式先往下數，再往上數。',
+      hint: '用「星星階梯」的函式，主程式先往下數，再往上數。',
       procs: [{ name: '畫星星', params: ['顆數'], body: [set('一行', ''), repeat(v('顆數'), set('一行', join(v('一行'), '*'))), say(v('一行'))] }],
       solution: [...read('n', '幾顆'), set('i', v('n')), repeat(v('n'), call('畫星星', v('i')), change('i', -1)), set('i', 2), repeat(sub(v('n'), 1), call('畫星星', v('i')), change('i', 1))] },
     { id: 'sumto', title: '累加機', level: 2, desc: '輸入三個正整數。每個數 N 都說出 1 加到 N 的總和，每個一行。',
       inputs: ['3 4 5', '1 1 1', '10 100 2'], solve: (a) => a.map((n) => (n * (+n + 1)) / 2),
-      hint: '把「從 1 加到 N」做成函式積木。每次使用時，記得總和要先歸零。',
+      hint: '把「從 1 加到 N」做成函式。每次使用時，記得總和要先歸零。',
       procs: [{ name: '從1加到', params: ['幾'], body: [set('i', 1), set('總和', 0), repeat(v('幾'), change('總和', v('i')), change('i', 1)), say(v('總和'))] }],
       solution: [repeat(3, ask('輸入 N'), call('從1加到', answer))] },
     { id: 'binary', title: '電腦的數字', level: 3, desc: '電腦只用 0 和 1 記數。輸入正整數 N，說出它的二進位。例如 6 是 110。',
@@ -313,7 +313,7 @@ export const UNITS = [
   ] },
 ];
 
-// 函式積木：名稱要帶官方格式的參數位置（%s），內容裡的參數名稱改成參數積木
+// 函式：名稱要帶官方格式的參數位置（%s），內容裡的參數名稱改成參數積木
 function finish(main, procs) {
   const code = new Map(procs.map((p) => [p.name, p.code ?? [p.name, ...p.params.map(() => '%s')].join(' ')]));
   const walk = (x, params) => {
