@@ -4,15 +4,13 @@ import { store } from './store.js';
 import { Machine, RunError, tokens, grade } from './engine.js';
 import { toPython } from './python.js';
 import * as BK from './blocks.js';
-const B = window.Blockly;
-let theme;
+import { fromOldState } from './migrate.js';
+const { B } = BK;
+const flag = (name, text) => [h('img', { src: `vendor/scratch-blocks/media/${name}`, alt: '', width: 20, height: 20 }), text];
+// 草稿可能是舊版格式
+const asXml = (d) => (typeof d === 'string' ? d : BK.toXml(fromOldState(d)));
 
-const wsOptions = (extra) => ({
-  theme: (theme ??= BK.setup()), renderer: 'zelos', media: 'vendor/blockly/media/', trashcan: true, sounds: false, comments: false,
-  zoom: { controls: true, wheel: false, pinch: true, startScale: 0.8, minScale: 0.4, maxScale: 1.6 },
-  move: { scrollbars: true, drag: true, wheel: true }, grid: { spacing: 28, length: 2, colour: '#d5dee8' }, ...extra,
-});
-
+const NO_HAT = '沒有「當綠旗被點擊」。到【事件】拿一塊出來，把積木接在它下面。';
 export function openWorkbench(root, p, next) {
   const stage = h('div', { class: 'blocks', id: 'blocks' });
   const guide = h('div', { class: 'guide', hidden: true, 'aria-live': 'polite' });
@@ -22,8 +20,8 @@ export function openWorkbench(root, p, next) {
     h('section', { class: 'left', 'aria-label': '積木區' },
       h('div', { class: 'tools' },
         h('button', { onclick: () => ws.undo(false) }, '復原'), h('button', { onclick: () => ws.undo(true) }, '重做'),
-        h('button', { onclick: clearAll }, '全部清除'), h('span', { class: 'grow' }),
-        h('button', { onclick: () => download(`${p.title}.json`, JSON.stringify({ practice: 1, title: p.title, blocks: BK.save(ws) }), 'application/json') }, '存成檔案'),
+        h('button', { onclick: clearAll }, '全部清除'), h('button', { class: 'palette', onclick: () => { palette(!paletteOn); } }, '積木區'), h('span', { class: 'grow' }),
+        h('button', { onclick: () => download(`${p.title}.json`, JSON.stringify({ practice: 2, title: p.title, blocks: BK.save(ws) }), 'application/json') }, '存成檔案'),
         h('button', { onclick: openFile }, '開啟檔案')),
       guide, stage),
     h('section', { class: 'right', 'aria-label': '題目與測試' }, tabs, panel),
@@ -32,19 +30,13 @@ export function openWorkbench(root, p, next) {
   root.replaceChildren(page);
   page.dataset.show = 'panel';
 
-  const ws = B.inject(stage, wsOptions({ toolbox: BK.toolbox() }));
+  const ws = BK.injectEditor(stage);
   if (new URLSearchParams(location.search).has('debug')) window.__ws = ws;
-  BK.registerFlyouts(ws, async (type) => {
-    const what = type === 'list' ? '清單' : '變數';
-    const name = await dialog({ title: `新的${what}叫什麼名字？`, input: true });
-    if (!name) return;
-    if (ws.getVariableMap().getVariable(name, type)) return toast(`已經有「${name}」這個${what}了`);
-    ws.getVariableMap().createVariable(name, type);
-    const box = ws.getToolbox();
-    box.clearSelection(); box.setSelectedItem(box.getToolboxItemById(type === 'list' ? 'list' : 'vars'));
-  });
+  // 螢幕窄的時候可以把積木區收起來
+  let paletteOn = true;
+  const palette = (on) => { paletteOn = on; B.hideChaff(); ws.getToolbox().setVisible(on); ws.getFlyout().setVisible(on); ws.resize(); };
   let restored = false;
-  try { BK.load(ws, store.draft(p.id) ?? BK.EMPTY); restored = !!store.draft(p.id); }
+  try { const d = store.draft(p.id); BK.load(ws, d ? asXml(d) : BK.EMPTY); restored = !!d; }
   catch { BK.load(ws, BK.EMPTY); toast('上次的積木讀不出來，已經換成空白的工作區'); }
   let saveTimer;
   const keep = () => { clearTimeout(saveTimer); saveTimer = null; store.saveDraft(p.id, BK.save(ws)); };
@@ -61,13 +53,13 @@ export function openWorkbench(root, p, next) {
   async function clearAll() {
     if (!await dialog({ title: '清除全部積木？', text: '這一題拼好的積木會全部拿掉。按「復原」可以救回來。', ok: '全部清除' })) return;
     B.Events.setGroup(true);
-    ws.getTopBlocks(false).forEach((b) => { if (b.type === 'sp_start') b.getNextBlock()?.dispose(false); else b.dispose(false); });
+    ws.getTopBlocks(false).forEach((b) => { if (b.type === 'event_whenflagclicked') b.getNextBlock()?.dispose(false); else b.dispose(false); });
     B.Events.setGroup(false);
   }
   async function openFile() {
     const text = await pickFile('.json');
     const before = BK.save(ws);
-    try { const o = JSON.parse(text); if (!o.practice) throw 0; BK.load(ws, o.blocks); keep(); updateGuide(); toast('已開啟'); }
+    try { const o = JSON.parse(text); if (!o.practice) throw 0; BK.load(ws, asXml(o.blocks)); keep(); updateGuide(); toast('已開啟'); }
     catch { BK.load(ws, before); toast('打不開這個檔案，請選從這裡「存成檔案」的 .json'); }
   }
 
@@ -79,7 +71,7 @@ export function openWorkbench(root, p, next) {
     guide.hidden = false;
     if (!guiding) { guide.replaceChildren(h('span', {}, '這是示範題，可以一步一步帶你拼。'), h('button', { onclick: () => { guiding = true; updateGuide(); } }, '開始指引')); return; }
     const step = BK.nextStep(ws, p.solution);
-    if (step?.cat) stage.querySelector(`#${step.cat}`)?.classList.add('pointed');
+    if (step?.cat) ws.getToolbox().getToolboxItemById(step.cat)?.getDiv()?.firstElementChild?.classList.add('pointed');
     guide.replaceChildren(h('strong', {}, step ? step.text : '拼好了！到「評分」看看對不對。'),
       step ? h('button', { onclick: () => { guiding = false; updateGuide(); } }, '關掉指引') : h('button', { onclick: () => { open('grade'); show('panel'); } }, '去評分'));
   }
@@ -103,8 +95,10 @@ export function openWorkbench(root, p, next) {
   }
 
   // ---- 試跑 ----
+  let marked = null;
+  function mark(id) { marked?.classList.remove('running'); marked = id ? ws.getBlockById(id)?.getSvgRoot() : null; marked?.classList.add('running'); }
   let runId = 0, runInput = p.cases[0].in, wake = null;
-  function stopRun() { runId++; wake?.(null); wake = null; ws.highlightBlock(null); }
+  function stopRun() { runId++; wake?.(null); wake = null; mark(null); }
   function showRun() {
     const area = h('textarea', { rows: 2, spellcheck: 'false', value: runInput, id: 'run-input', oninput: () => { runInput = area.value; drawTape(tokens(area.value), 0); } });
     const tape = h('div', { class: 'tape', 'aria-label': '輸入紙帶' }), out = h('pre', { class: 'out', 'aria-live': 'polite' }), watch = h('div', { class: 'watch' }), msg = h('div', { class: 'msg', role: 'status' });
@@ -112,20 +106,26 @@ export function openWorkbench(root, p, next) {
       tape.replaceChildren(...(list.length ? list.map((t, i) => h('span', { class: i < pos ? 'used' : i === pos ? 'next' : '' }, t)) : [h('em', {}, '沒有輸入，程式詢問時再請你回答')]));
       tape.querySelector('.next')?.scrollIntoView({ block: 'nearest', inline: 'center' });
     };
-    const stopBtn = h('button', { hidden: true, onclick: () => { stopRun(); msg.textContent = '已停止'; idle(true); } }, '停止');
-    const go = h('button', { class: 'primary', onclick: () => run(0) }, '執行'), slow = h('button', { onclick: () => run(450) }, '慢動作');
+    const stopBtn = h('button', { hidden: true, onclick: () => { stopRun(); msg.textContent = '已停止'; idle(true); } }, ...flag('icons/control_stop.svg', '停止'));
+    const go = h('button', { class: 'primary', onclick: () => run(0) }, ...flag('green-flag.svg', '開始')), slow = h('button', { onclick: () => run(450) }, '慢動作');
     const idle = (x) => { go.hidden = slow.hidden = !x; stopBtn.hidden = x; };
     const show2 = (v) => (v === '' ? '（空白）' : String(v));
     async function run(delay) {
       stopRun(); const me = runId;
       idle(false); out.textContent = ''; msg.replaceChildren(); watch.replaceChildren();
-      const m = new Machine(BK.toProgram(ws), tokens(area.value), { interactive: true });
+      if (!BK.toProgram(ws).hasHat) { msg.textContent = NO_HAT; idle(true); return; }
+      const m = new Machine(BK.toProgram(ws), tokens(area.value), { interactive: true, username: store.who });
+      m.hidden = ws.monitors.hidden();
       let shown = 0;
       const paint = () => {
         if (m.output.length > shown) { out.append(m.output.slice(shown).join('\n') + '\n'); shown = m.output.length; out.scrollTop = out.scrollHeight; }
         drawTape(m.input, m.pos);
-        const rows = [...m.vars].map(([k, v]) => [k, show2(v)]).concat([...m.lists].map(([k, l]) => [k, `[ ${l.slice(0, 50).join('，')}${l.length > 50 ? '…' : ''} ]`]));
+        const see = (k) => ([name]) => !m.hidden.has(k + name);
+        const rows = [...m.vars].filter(see('v:')).map(([k, v]) => [k, show2(v)]).concat([...m.lists].filter(see('l:')).map(([k, l]) => [k, `[ ${l.slice(0, 50).join('，')}${l.length > 50 ? '…' : ''} ]`]));
         for (const f of m.frames.slice(-1)) for (const [k, v] of f) rows.push([k, show2(v)]);
+        for (const [type, name, op] of [['sensing_answer', '詢問的答案', { op: 'answer' }], ['sensing_timer', '計時器', { op: 'timer' }], ['sensing_current', '目前時間', null], ['sensing_username', '用戶名稱', { op: 'username' }]])
+          if (ws.monitors.shown.has(type)) rows.push([name, op ? show2(m.ev(op)) : new Date().toLocaleString('zh-TW')]);
+        if (m.thought) rows.unshift(['想著', m.thought]);
         watch.replaceChildren(...rows.map(([k, v]) => h('span', {}, h('b', {}, k), v)));
       };
       const pause = (ms) => new Promise((r) => { wake = r; setTimeout(r, ms); });
@@ -135,7 +135,7 @@ export function openWorkbench(root, p, next) {
           const { value: ev, done } = it.next(send); send = undefined;
           if (done) break;
           if (ev.type === 'ask') {
-            paint(); ws.highlightBlock(ev.id);
+            paint(); mark(ev.id);
             send = await new Promise((r) => {
               wake = r;
               const f = h('input', { type: 'text', 'aria-label': '回答', autocomplete: 'off' });
@@ -143,13 +143,14 @@ export function openWorkbench(root, p, next) {
               f.focus();
             });
             if (me !== runId) return;
-          } else if (delay) { paint(); ws.highlightBlock(ev.id); await pause(delay); if (me !== runId) return; }
+          } else if (ev.type === 'wait') { paint(); await pause(ev.ms); if (me !== runId) return; }
+          else if (delay) { paint(); mark(ev.id); await pause(delay); if (me !== runId) return; }
           else if (performance.now() - last > 30) { paint(); await new Promise((r) => setTimeout(r)); last = performance.now(); if (me !== runId) return; }
         }
         paint();
         msg.textContent = m.pos < m.input.length ? `跑完了，但還有 ${m.input.length - m.pos} 個輸入沒有讀` : m.output.length ? '跑完了' : '跑完了，但沒有說出任何東西。答案要用「說出」積木。';
       } catch (e) { if (!(e instanceof RunError)) throw e; paint(); msg.replaceChildren(h('span', { class: 'bad' }, e.message)); }
-      finally { if (me === runId) { ws.highlightBlock(null); idle(true); } }
+      finally { if (ws.rendered) ws.monitors.setHidden(m.hidden); if (me === runId) { mark(null); idle(true); } }
     }
     panel.replaceChildren(h('label', { for: 'run-input' }, '輸入'), area, tape,
       h('div', { class: 'row' }, go, slow, stopBtn), msg, h('h2', {}, '說出的內容'), out, h('h2', {}, '變數和清單'), watch);
@@ -163,7 +164,7 @@ export function openWorkbench(root, p, next) {
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: doGrade }, '開始評分')), box);
     function doGrade() {
       const prog = BK.toProgram(ws);
-      if (!prog.main.length) { box.replaceChildren(h('p', { class: 'bad' }, '「當 ▶ 執行」下面還沒有積木，先拼一點再來評分。')); return; }
+      if (!prog.main.length) { box.replaceChildren(h('p', { class: 'bad' }, prog.hasHat ? '「當綠旗被點擊」下面還沒有積木，先拼一點再來評分。' : NO_HAT)); return; }
       const rs = grade(prog, p.cases), ok = rs.filter((r) => r.ok).length, all = ok === rs.length;
       store.record(p.id, ok, rs.length); keep();
       const why = (r) => r.error || (r.missing ? '詢問的次數比輸入多，後面讀到的是空白。' : r.unread ? `還有 ${r.unread} 個輸入沒有讀。` : r.output ? '' : '沒有說出任何東西。');
@@ -183,10 +184,10 @@ export function openWorkbench(root, p, next) {
       return panel.replaceChildren(h('p', {}, `答對這一題，或評分 3 次以後就能看解答。你已經評分 ${tries} 次。`), h('div', { class: 'row' }, h('button', { onclick: () => open('task') }, '回去看題目')));
     const total = BK.countStatements(p.solution); let n = 1;
     const box = h('div', { class: 'answer' }), count = h('span', {});
-    const draw = () => { BK.load(answerWs, BK.toState(p.solution, n)); count.textContent = `${n} / ${total}`; prev.disabled = n <= 1; fwd.disabled = all.disabled = n >= total; };
+    const draw = () => { BK.load(answerWs, BK.toXml(p.solution, n)); answerWs.resize(); count.textContent = `${n} / ${total}`; prev.disabled = n <= 1; fwd.disabled = all.disabled = n >= total; };
     const prev = h('button', { onclick: () => { n--; draw(); } }, '上一塊'), fwd = h('button', { class: 'primary', onclick: () => { n++; draw(); } }, '下一塊'), all = h('button', { onclick: () => { n = total; draw(); } }, '全部顯示');
     panel.replaceChildren(h('p', {}, '解法不只一種，這是其中一種。一塊一塊看，想想為什麼要放它。'), h('div', { class: 'row' }, prev, fwd, all, count), box);
-    answerWs = B.inject(box, wsOptions({ readOnly: true, trashcan: false, zoom: { controls: true, startScale: 0.65 } }));
+    answerWs = BK.injectViewer(box);
     draw();
   }
   function showPython() {

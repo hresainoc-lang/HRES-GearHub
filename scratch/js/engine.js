@@ -17,19 +17,41 @@ export function compare(a, b) {
   }
   return x === y ? 0 : x - y;
 }
+const RAD = Math.PI / 180, fix = (x) => parseFloat(x.toFixed(10));
+const MATH = {
+  abs: Math.abs, floor: Math.floor, ceiling: Math.ceil, sqrt: Math.sqrt,
+  sin: (x) => fix(Math.sin(x * RAD)), cos: (x) => fix(Math.cos(x * RAD)),
+  tan: (x) => { const a = x % 360; return a === -270 || a === 90 ? Infinity : a === -90 || a === 270 ? -Infinity : fix(Math.tan(x * RAD)); },
+  asin: (x) => Math.asin(x) / RAD, acos: (x) => Math.acos(x) / RAD, atan: (x) => Math.atan(x) / RAD,
+  ln: Math.log, log: (x) => Math.log(x) / Math.LN10, 'e ^': Math.exp, '10 ^': (x) => 10 ** x,
+};
+const CURRENT = { YEAR: (d) => d.getFullYear(), MONTH: (d) => d.getMonth() + 1, DATE: (d) => d.getDate(), DAYOFWEEK: (d) => d.getDay() + 1, HOUR: (d) => d.getHours(), MINUTE: (d) => d.getMinutes(), SECOND: (d) => d.getSeconds() };
+// 清單位置：數字，或官方支援的 last、random、any、all；超出範圍回傳 0
+function listIndex(v, length, all = false) {
+  if (typeof v === 'string') {
+    if (v === 'all') return all ? 'all' : 0;
+    if (v === 'last') return length;
+    if (v === 'random' || v === 'any') return length ? 1 + Math.floor(Math.random() * length) : 0;
+  }
+  const i = Math.floor(num(v));
+  return i >= 1 && i <= length ? i : 0;
+}
 export const tokens = (text) => text.split(/\s+/).filter(Boolean);
 
 export class Machine {
   // interactive：輸入讀完時暫停等使用者輸入；否則給空白
-  constructor(program, input = [], { interactive = false } = {}) {
-    Object.assign(this, { program, input, interactive });
+  constructor(program, input = [], { interactive = false, username = '' } = {}) {
+    Object.assign(this, { program, input, interactive, username });
     this.pos = 0; this.vars = new Map(); this.lists = new Map();
     this.answer = ''; this.output = []; this.frames = []; this.steps = 0; this.missing = 0;
+    this.hidden = new Set(); this.thought = ''; this.waited = 0; this.timerStart = this.now();
     this.procs = new Map(program.procs.map((p) => [p.name, p]));
     this.deadline = interactive ? Infinity : Date.now() + LIMITS.ms;
   }
   list(name) { if (!this.lists.has(name)) this.lists.set(name, []); return this.lists.get(name); }
-  scope(name) { const f = this.frames.at(-1); return f?.has(name) ? f : this.vars; }
+  // 評分時「等待」不會真的等，只把時鐘往前撥
+  now() { return this.interactive ? performance.now() : this.waited; }
+  *pause(ms) { if (this.interactive) yield { type: 'wait', ms }; else this.waited += ms; }
   text(v) {
     const s = str(v);
     if (s.length > LIMITS.text) throw new RunError('文字太長了，檢查一下是不是一直在組合字串。');
@@ -45,7 +67,13 @@ export class Machine {
       case 'lit': return e.v;
       case 'false': return false;
       case 'answer': return this.answer;
-      case 'var': return this.scope(e.V).get(e.V) ?? 0;
+      case 'var': return this.vars.get(e.V) ?? 0;
+      case 'arg': return this.frames.at(-1)?.get(e.N) ?? 0;
+      case 'argb': return this.frames.at(-1)?.get(e.N) ?? false;
+      case 'timer': return (this.now() - this.timerStart) / 1000;
+      case 'current': return CURRENT[e.M](new Date());
+      case 'days2000': { const d = new Date(), z = new Date(2000, 0, 1); return (d - z - (d.getTimezoneOffset() - z.getTimezoneOffset()) * 60000) / 86400000; }
+      case 'username': return this.username;
       case 'add': return N('A') + N('B');
       case 'sub': return N('A') - N('B');
       case 'mul': return N('A') * N('B');
@@ -66,8 +94,9 @@ export class Machine {
       case 'length': return [...S('A')].length;
       case 'contains': return S('A').toLowerCase().includes(S('B').toLowerCase());
       case 'round': return Math.round(N('A'));
-      case 'math': return Math[e.M](N('A'));
-      case 'item': return this.list(e.L)[Math.floor(N('I')) - 1] ?? '';
+      case 'math': return MATH[e.M](N('A'));
+      case 'item': { const l = this.list(e.L); return l[listIndex(this.ev(e.I), l.length) - 1] ?? ''; }
+      case 'lvalue': { const l = this.list(e.L); return this.text(l.join(l.every((x) => typeof x === 'string' && x.length === 1) ? '' : ' ')); }
       case 'llen': return this.list(e.L).length;
       case 'lindex': { const v = this.ev(e.A); return this.list(e.L).findIndex((x) => compare(x, v) === 0) + 1; }
       case 'lhas': { const v = this.ev(e.A); return this.list(e.L).some((x) => compare(x, v) === 0); }
@@ -82,9 +111,22 @@ export class Machine {
   *block(list) { for (const s of list) { this.tick(); yield { type: 'step', id: s.id }; yield* this.exec(s); } }
   *exec(s) {
     switch (s.op) {
-      case 'say':
+      case 'say': case 'sayfor':
         if (this.output.length >= LIMITS.lines) throw new RunError('輸出太多行了，檢查迴圈會不會停。');
-        this.output.push(this.text(this.ev(s.A))); return;
+        this.output.push(this.text(this.ev(s.A)));
+        if (s.op === 'sayfor') yield* this.pause(Math.max(0, num(this.ev(s.N))) * 1000);
+        return;
+      case 'think': case 'thinkfor': // 「想著」只顯示，不算輸出
+        this.thought = this.text(this.ev(s.A));
+        if (s.op === 'thinkfor') { yield* this.pause(Math.max(0, num(this.ev(s.N))) * 1000); this.thought = ''; }
+        return;
+      case 'wait': yield* this.pause(Math.max(0, num(this.ev(s.N))) * 1000); return;
+      case 'waituntil': while (!this.ev(s.C)) { this.tick(); yield* this.pause(16); } return;
+      case 'resettimer': this.timerStart = this.now(); return;
+      case 'show': this.hidden.delete('v:' + s.V); return;
+      case 'hide': this.hidden.add('v:' + s.V); return;
+      case 'lshow': this.hidden.delete('l:' + s.L); return;
+      case 'lhide': this.hidden.add('l:' + s.L); return;
       case 'ask': {
         const prompt = this.text(this.ev(s.A));
         if (this.pos < this.input.length) this.answer = this.input[this.pos++];
@@ -92,8 +134,8 @@ export class Machine {
         else { this.answer = ''; this.missing++; }
         return;
       }
-      case 'set': this.scope(s.V).set(s.V, this.ev(s.A)); return;
-      case 'change': { const m = this.scope(s.V); m.set(s.V, num(m.get(s.V) ?? 0) + num(this.ev(s.A))); return; }
+      case 'set': this.vars.set(s.V, this.ev(s.A)); return;
+      case 'change': this.vars.set(s.V, num(this.vars.get(s.V) ?? 0) + num(this.ev(s.A))); return;
       case 'if': if (this.ev(s.C)) yield* this.block(s.DO); return;
       case 'ifelse': yield* this.block(this.ev(s.C) ? s.DO : s.ELSE); return;
       case 'repeat': {
@@ -103,18 +145,19 @@ export class Machine {
       }
       case 'until': while (!this.ev(s.C)) { this.tick(); yield { type: 'step', id: s.id }; yield* this.block(s.DO); } return;
       case 'forever': for (;;) { this.tick(); yield { type: 'step', id: s.id }; yield* this.block(s.DO); }
-      case 'stop': throw new Stop(s.M === 'all');
+      case 'stop': if (s.M !== 'other scripts in sprite') throw new Stop(s.M === 'all'); return;
       case 'ladd': case 'lins': {
         const l = this.list(s.L), v = this.ev(s.A);
         if (l.length >= LIMITS.list) throw new RunError('清單太長了，檢查迴圈會不會停。');
         if (s.op === 'ladd') { l.push(v); return; }
-        const i = Math.floor(num(this.ev(s.I)));
-        if (i >= 1 && i <= l.length + 1) l.splice(i - 1, 0, v);
+        const at = this.ev(s.I), i = at === 'last' ? l.length + 1 : listIndex(at, l.length + 1);
+        if (i) l.splice(i - 1, 0, v);
         return;
       }
       case 'ldel': case 'lset': {
-        const l = this.list(s.L), i = Math.floor(num(this.ev(s.I)));
-        if (i < 1 || i > l.length) return;
+        const l = this.list(s.L), i = listIndex(this.ev(s.I), l.length, s.op === 'ldel');
+        if (i === 'all') l.length = 0;
+        if (i === 'all' || !i) return;
         if (s.op === 'ldel') l.splice(i - 1, 1); else l[i - 1] = this.ev(s.A);
         return;
       }
@@ -122,7 +165,7 @@ export class Machine {
       case 'call': {
         const p = this.procs.get(s.name);
         if (!p) return;
-        if (this.frames.length >= LIMITS.depth) throw new RunError('自訂積木一直呼叫自己，停不下來。');
+        if (this.frames.length >= LIMITS.depth) throw new RunError('函式積木一直呼叫自己，停不下來。');
         const vals = s.args.map((a) => this.ev(a));
         this.frames.push(new Map(p.params.map((k, i) => [k, vals[i] ?? ''])));
         try { yield* this.block(p.body); }

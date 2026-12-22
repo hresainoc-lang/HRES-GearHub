@@ -38,7 +38,7 @@ export const UNITS = [
   { name: '說和問', about: '讓程式讀進資料，再把結果說出來', problems: [
     { id: 'first', title: '說一句話', level: 1, demo: true, desc: '讓程式說出「我會寫程式」。這一題沒有輸入。',
       inputs: [''], solve: () => '我會寫程式',
-      hint: '把「說出」接在「當 ▶ 執行」下面，再改格子裡的字。',
+      hint: '把「說出」接在「當綠旗被點擊」下面，再改格子裡的字。',
       solution: [say('我會寫程式')] },
     { id: 'hello', title: '打招呼', level: 1, demo: true, desc: '輸入一個名字，說出「你好，」再接上名字。',
       inputs: ['小安', '阿德', 'Mia', '和仁'], solve: ([s]) => '你好，' + s,
@@ -70,7 +70,7 @@ export const UNITS = [
       solution: [...read('分鐘', '幾分鐘'), say(join(join(join(floor(div(v('分鐘'), 60)), '小時'), mod(v('分鐘'), 60)), '分'))] },
     { id: 'avg3', title: '三次平均', level: 3, desc: '輸入三次小考的分數，說出平均。有小數就四捨五入到整數。',
       inputs: ['80 90 100', '70 70 71', '70 71 71', '0 0 0', '99 100 100'], solve: (a) => Math.round(sum(nums(a)) / 3),
-      hint: '先把三個分數加起來，除以 3，再放進「四捨五入」。',
+      hint: '先把三個分數加起來，除以 3，再放進「四捨五入數值」。',
       solution: [...read('a', '第一次'), ...read('b', '第二次'), ask('第三次'), say(round(div(add(add(v('a'), v('b')), answer), 3)))] },
     { id: 'flip', title: '數字顛倒', level: 3, desc: '輸入一個兩位數，把十位和個位對調，說出新的數。40 對調後是 4，不是 04。',
       inputs: ['37', '40', '11', '92', '10'], solve: ([n]) => Number([...n].reverse().join('')),
@@ -223,7 +223,7 @@ export const UNITS = [
     { id: 'find', title: '找座位', level: 1, desc: '先輸入 N，再輸入 N 個名字（依座位順序，不會重複），最後輸入要找的名字。說出他坐第幾個；找不到就說「找不到」。',
       inputs: ['3 小安 阿德 小美 阿德', '2 小安 阿德 大華', '1 小美 小美', '4 A B C D D'],
       solve: (a) => { const n = +a[0], i = a.slice(1, n + 1).indexOf(a[n + 1]); return i < 0 ? '找不到' : i + 1; },
-      hint: '清單有「在清單的第幾項」積木，找不到時會得到 0。',
+      hint: '變數分類裡有「在清單裡的項目編號」積木，找不到時會得到 0。',
       solution: [ask('有幾個人'), repeat(answer, ask('名字'), ladd(answer, '座位')), ask('要找誰'), set('位置', { op: 'lindex', A: answer, L: '座位' }),
         either(eq(v('位置'), 0), [say('找不到')], [say(v('位置'))])] },
     { id: 'above', title: '超過平均', level: 2, desc: '先輸入 N，再輸入 N 個分數。說出有幾個分數比平均高。',
@@ -259,20 +259,20 @@ export const UNITS = [
           change('i', 1))),
         set('i', 1), repeat(llen('隊伍'), say(item(v('i'), '隊伍')), change('i', 1))] },
   ] },
-  { name: '自訂積木', about: '把常用的步驟做成自己的積木', problems: [
-    { id: 'morning', title: '早安積木', level: 1, desc: '輸入三個名字，分別說「早安，」加上名字，每人一行。請做一個自訂積木來說早安。',
+  { name: '函式積木', about: '把常用的步驟做成自己的積木，再拿來用', problems: [
+    { id: 'morning', title: '早安積木', level: 1, desc: '輸入三個名字，分別說「早安，」加上名字，每人一行。請做一個函式積木來說早安。',
       inputs: ['小安 阿德 小美', 'A B C', '一 二 三'], solve: (a) => a.map((x) => '早安，' + x),
       hint: '定義一個積木「早安」，加一個參數「誰」，再用三次。',
       procs: [{ name: '早安', params: ['誰'], body: [say(join('早安，', v('誰')))] }],
       solution: [ask('第一個人'), call('早安', answer), ask('第二個人'), call('早安', answer), ask('第三個人'), call('早安', answer)] },
     { id: 'frame', title: '上下框線', level: 1, desc: '輸入一個詞。第一行說「-----」，第二行說這個詞，第三行說「-----」。框線是 5 個減號。',
       inputs: ['公告', 'HELLO', '和仁'], solve: ([s]) => ['-----', s, '-----'],
-      hint: '沒有參數的自訂積木也很好用：把畫線做成一個積木，用兩次。',
+      hint: '沒有參數的函式積木也很好用：把畫線做成一個積木，用兩次。',
       procs: [{ name: '畫線', params: [], body: [say('-----')] }],
       solution: [ask('輸入詞'), call('畫線'), say(answer), call('畫線')] },
     { id: 'stars', title: '星星階梯', level: 1, demo: false, desc: '輸入 N，說出 N 行星星：第 1 行 1 顆、第 2 行 2 顆……第 N 行 N 顆。',
       inputs: ['3', '1', '5', '8'], solve: ([n]) => Array.from({ length: +n }, (_, i) => '*'.repeat(i + 1)),
-      hint: '做一個自訂積木「畫星星」，參數是要畫幾顆。',
+      hint: '做一個函式積木「畫星星」，參數是要畫幾顆。',
       procs: [{ name: '畫星星', params: ['顆數'], body: [set('一行', ''), repeat(v('顆數'), set('一行', join(v('一行'), '*'))), say(v('一行'))] }],
       solution: [ask('幾行'), set('i', 1), repeat(answer, call('畫星星', v('i')), change('i', 1))] },
     { id: 'pairs', title: '三場比賽', level: 1, desc: '輸入三場比賽兩隊的分數（共 6 個數）。每場說出比較高的分數，每場一行。',
@@ -282,17 +282,17 @@ export const UNITS = [
       solution: [repeat(3, ...read('a', '甲隊分數'), ask('乙隊分數'), call('說較大的', v('a'), answer))] },
     { id: 'block', title: '磚牆', level: 2, desc: '輸入寬 W 和高 H，說出 H 行，每行有 W 個 #。',
       inputs: ['4 2', '1 1', '3 5', '10 3'], solve: ([w, h]) => Array(+h).fill('#'.repeat(w)),
-      hint: '自訂積木負責說出一整行，主程式決定要說幾行。',
+      hint: '函式積木負責說出一整行，主程式決定要說幾行。',
       procs: [{ name: '一排磚', params: ['寬'], body: [set('一行', ''), repeat(v('寬'), set('一行', join(v('一行'), '#'))), say(v('一行'))] }],
       solution: [...read('w', '寬'), ask('高'), repeat(answer, call('一排磚', v('w')))] },
     { id: 'hourglass', title: '沙漏', level: 2, desc: '輸入 N，先說 N 顆星、N-1 顆……一直到 1 顆，再從 2 顆說回 N 顆，每行一種。',
       inputs: ['3', '1', '2', '5'], solve: ([n]) => { const r = []; for (let i = +n; i >= 1; i--) r.push('*'.repeat(i)); for (let i = 2; i <= n; i++) r.push('*'.repeat(i)); return r; },
-      hint: '用「星星階梯」的自訂積木，主程式先往下數，再往上數。',
+      hint: '用「星星階梯」的函式積木，主程式先往下數，再往上數。',
       procs: [{ name: '畫星星', params: ['顆數'], body: [set('一行', ''), repeat(v('顆數'), set('一行', join(v('一行'), '*'))), say(v('一行'))] }],
       solution: [...read('n', '幾顆'), set('i', v('n')), repeat(v('n'), call('畫星星', v('i')), change('i', -1)), set('i', 2), repeat(sub(v('n'), 1), call('畫星星', v('i')), change('i', 1))] },
     { id: 'sumto', title: '累加機', level: 2, desc: '輸入三個正整數。每個數 N 都說出 1 加到 N 的總和，每個一行。',
       inputs: ['3 4 5', '1 1 1', '10 100 2'], solve: (a) => a.map((n) => (n * (+n + 1)) / 2),
-      hint: '把「從 1 加到 N」做成自訂積木。每次使用時，記得總和要先歸零。',
+      hint: '把「從 1 加到 N」做成函式積木。每次使用時，記得總和要先歸零。',
       procs: [{ name: '從1加到', params: ['幾'], body: [set('i', 1), set('總和', 0), repeat(v('幾'), change('總和', v('i')), change('i', 1)), say(v('總和'))] }],
       solution: [repeat(3, ask('輸入 N'), call('從1加到', answer))] },
     { id: 'binary', title: '電腦的數字', level: 3, desc: '電腦只用 0 和 1 記數。輸入正整數 N，說出它的二進位。例如 6 是 110。',
@@ -308,14 +308,26 @@ export const UNITS = [
     { id: 'hanoi', title: '河內塔', level: 3, desc: '有 A、B、C 三根柱子，A 上有 N 個盤子，小的在上面。一次搬一個，大盤子不能壓在小盤子上。用最少的步數搬到 C，每一步說一行，例如 A->C。N 是 1 到 6。',
       inputs: ['2', '1', '3', '5'], solve: ([n]) => { const r = []; const f = (k, a, b, c) => { if (!k) return; f(k - 1, a, c, b); r.push(`${a}->${c}`); f(k - 1, b, a, c); }; f(+n, 'A', 'B', 'C'); return r; },
       hint: '搬 N 個 = 先把上面 N-1 個搬到中間，搬最大的，再把 N-1 個搬過去。積木可以用自己。',
-      procs: [{ name: '搬', params: ['幾個', '從', '經過', '到'], body: [when(gt(v('幾個'), 0), call('搬', sub(v('幾個'), 1), v('從'), v('到'), v('經過')), say(join(join(v('從'), '->'), v('到'))), call('搬', sub(v('幾個'), 1), v('經過'), v('從'), v('到')))] }],
+      procs: [{ name: '搬', code: '搬 %s 個盤子 從 %s 經過 %s 到 %s', params: ['幾個', '從', '經過', '到'], body: [when(gt(v('幾個'), 0), call('搬', sub(v('幾個'), 1), v('從'), v('到'), v('經過')), say(join(join(v('從'), '->'), v('到'))), call('搬', sub(v('幾個'), 1), v('經過'), v('從'), v('到')))] }],
       solution: [ask('幾個盤子'), call('搬', answer, 'A', 'B', 'C')] },
   ] },
 ];
 
+// 函式積木：名稱要帶官方格式的參數位置（%s），內容裡的參數名稱改成參數積木
+function finish(main, procs) {
+  const code = new Map(procs.map((p) => [p.name, p.code ?? [p.name, ...p.params.map(() => '%s')].join(' ')]));
+  const walk = (x, params) => {
+    if (Array.isArray(x)) return x.map((y) => walk(y, params));
+    if (!x || typeof x !== 'object') return x;
+    if (x.op === 'var' && params.includes(x.V)) return { op: 'arg', N: x.V };
+    const o = Object.fromEntries(Object.entries(x).map(([k, y]) => [k, walk(y, params)]));
+    return x.op === 'call' ? { ...o, name: code.get(x.name) } : o;
+  };
+  return { main: walk(main, []), procs: procs.map((p) => ({ name: code.get(p.name), params: p.params, body: walk(p.body, p.params) })) };
+}
 for (const u of UNITS) for (const p of u.problems) {
   p.unit = u.name;
   p.cases = p.inputs.map((s) => ({ in: s, out: [p.solve(s.split(' '))].flat().join('\n') }));
-  p.solution = { main: p.solution, procs: p.procs ?? [] };
+  p.solution = finish(p.solution, p.procs ?? []);
 }
 export const BUILTIN = UNITS.flatMap((u) => u.problems);

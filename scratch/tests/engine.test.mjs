@@ -60,8 +60,26 @@ test('停不下來的程式會被擋下', () => {
   const rec = { op: 'call', name: 'f', args: [] };
   assert.match(runAll({ main: [rec], procs: [{ name: 'f', params: [], body: [rec] }] }, '').error, /呼叫自己/);
 });
-test('停止：全部與這個自訂積木', () => {
+test('停止：全部與這個程式', () => {
   const p = (M) => ({ main: [{ op: 'call', name: 'f', args: [] }, { op: 'say', A: L('後面') }], procs: [{ name: 'f', params: [], body: [{ op: 'stop', M }] }] });
-  assert.equal(runAll(p('all'), '').output, ''); assert.equal(runAll(p('this'), '').output, '後面');
+  assert.equal(runAll(p('all'), '').output, ''); assert.equal(runAll(p('this script'), '').output, '後面');
 });
 test('比對輸出忽略行尾空白', () => assert.equal(normalize('a \r\nb\n\n'), 'a\nb'));
+
+test('官方清單位置：末、全部、隨機', () => {
+  const add = (...v) => v.map((x) => ({ op: 'ladd', A: L(x), L: 'a' }));
+  const say = (e) => ({ op: 'say', A: e }), item = (i) => say({ op: 'item', I: L(i), L: 'a' });
+  assert.equal(runAll(main(...add('x', 'y', 'z'), item('last'), item('9'), item('0')), '').output, 'z\n\n');
+  assert.equal(runAll(main(...add('x', 'y'), { op: 'ldel', I: L('all'), L: 'a' }, say({ op: 'llen', L: 'a' })), '').output, '0');
+  assert.equal(runAll(main(...add('x', 'y'), { op: 'lins', I: L('last'), L: 'a', A: L('w') }, say({ op: 'lvalue', L: 'a' })), '').output, 'xyw');
+  assert.match(runAll(main(...add('x'), item('random')), '').output, /^x$/);
+});
+test('數學函數與等待、計時器', () => {
+  const m = (M, x) => val({ op: 'math', M, A: L(x) });
+  assert.deepEqual([m('ceiling', 1.2), m('sin', 30), m('log', 1000), m('10 ^', 3), m('tan', 90), m('atan', 1)], ['2', '0.5', '2.9999999999999996', '1000', 'Infinity', '45']);
+  const t0 = Date.now();
+  assert.equal(runAll(main({ op: 'wait', N: L(5) }, { op: 'say', A: { op: 'timer' } }), '').output, '5');
+  assert.equal(runAll(main({ op: 'waituntil', C: { op: 'gt', A: { op: 'timer' }, B: L(1) } }, { op: 'sayfor', A: L('好'), N: L(9) }, { op: 'think', A: L('嗯') }), '').output, '好');
+  assert.ok(Date.now() - t0 < 1000, '評分時不會真的等待');
+  assert.match(runAll(main({ op: 'waituntil', C: { op: 'false' } }), '').error, /太久/);
+});
