@@ -45,7 +45,3 @@ tests/                 安全規則自動測試
 ```
 
 本機預覽：在專案資料夾執行 `python3 -m http.server`，打開 <http://localhost:8000/>。
-
-## 積木程式練習
-
-`scratch/` 是另一個獨立的網站，讓學生用積木練習程式。說明見 [scratch/README.md](scratch/README.md)。
