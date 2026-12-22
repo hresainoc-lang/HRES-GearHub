@@ -1,27 +1,38 @@
 import { h, $, dialog, toast, download, pickFile } from './dom.js';
 import { store, cleanSet, encodeSet, decodeSet, newId } from './store.js';
-import { UNITS, BUILTIN } from './problems.js';
+import { UNITS, LEVELS, BUILTIN } from './problems.js';
 import { openWorkbench } from './workbench.js';
 
 const root = $('#app');
 let leave = null;
 const passed = (p) => { const d = store.done(p.id); return !!d && d.passed === d.total; };
 
-function strip(problems) {
-  return h('ol', { class: 'strip' }, problems.map((p) => {
-    const d = store.done(p.id), ok = passed(p);
-    return h('li', {}, h('a', { href: `#/p/${p.id}`, class: ok ? 'ok' : '' },
-      h('i', { 'aria-hidden': 'true' }, ok ? '✓' : ''), h('span', {}, p.title), h('small', {}, ok ? '完成' : d ? `${d.passed} / ${d.total}` : p.demo ? '示範題' : '')));
+// 闖關路徑：每題一個圓圈，單數題在上、雙數題在下，用虛線連到下一題
+function link(down) {
+  const box = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = document.createElementNS(box.namespaceURI, 'line');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 100 38', preserveAspectRatio: 'none', 'aria-hidden': 'true' })) box.setAttribute(k, v);
+  for (const [k, v] of Object.entries({ x1: 0, x2: 100, y1: down ? 0 : 38, y2: down ? 38 : 0 })) line.setAttribute(k, v);
+  box.append(line); return box;
+}
+function path(problems, next) {
+  return h('ol', { class: 'path' }, problems.map((p, i) => {
+    const d = store.done(p.id), ok = passed(p), level = p.level ? LEVELS[p.level - 1] : '';
+    const state = ok ? '完成' : d ? `${d.passed} / ${d.total}` : p === next ? '下一題' : p.demo ? '示範題' : '';
+    return h('li', { class: `lv${p.level ?? 0}${ok ? ' ok' : ''}${p === next ? ' now' : ''}` }, link(i % 2 === 0),
+      h('a', { href: `#/p/${p.id}`, 'aria-label': [`第 ${i + 1} 題 ${p.title}`, level, state].filter(Boolean).join('，') },
+        h('i', {}, ok ? '✓' : String(i + 1)), h('span', {}, p.title), h('small', {}, ok ? '' : state)));
   }));
 }
 function home() {
   document.title = '積木程式練習';
   const next = BUILTIN.find((p) => !passed(p)), count = BUILTIN.filter(passed).length;
+  const total = (l) => `${l.filter(passed).length} / ${l.length} 完成`;
   root.replaceChildren(h('main', { class: 'home' },
-    h('header', { class: 'lead' }, h('div', {}, h('h1', {}, '積木程式練習'), h('p', {}, '把積木拼起來，讀進資料、算出答案、說出來。每一條紙帶是一個單元，答對一題就打一個洞。')),
+    h('header', { class: 'lead' }, h('div', {}, h('h1', {}, '積木程式練習'), h('p', {}, `${store.who ? store.who + '，' : ''}已完成 ${count} / ${BUILTIN.length} 題。想從哪一題開始都可以。`)),
       next ? h('a', { class: 'button primary big', href: `#/p/${next.id}` }, `${count ? '繼續' : '開始'}：${next.title}`) : h('strong', {}, '全部完成了！')),
-    ...UNITS.map((u) => h('section', { class: 'unit' }, h('div', {}, h('h2', {}, u.name), h('p', {}, u.about)), strip(u.problems))),
-    ...store.sets.map((s) => h('section', { class: 'unit' }, h('div', {}, h('h2', {}, s.name), h('p', {}, '老師的題組'), h('a', { href: `#/edit/${s.id}` }, '編輯與分享')), strip(s.problems))),
+    h('p', { class: 'legend' }, LEVELS.map((l, i) => h('span', { class: `lv${i + 1}` }, h('i', {}), l))),
+    ...UNITS.map((u, i) => h('section', { class: 'stage' + (u.problems.includes(next) ? ' here' : '') }, h('div', {}, h('h2', {}, `第 ${i + 1} 關　${u.name}`), h('p', {}, u.about), h('p', {}, total(u.problems))), path(u.problems, next))),
+    ...store.sets.map((s) => h('section', { class: 'stage' }, h('div', {}, h('h2', {}, s.name), h('p', {}, '老師的題組'), h('p', {}, total(s.problems)), h('a', { href: `#/edit/${s.id}` }, '編輯與分享')), path(s.problems))),
     h('footer', { class: 'foot' },
       h('div', { class: 'row' }, h('button', { onclick: rename }, store.who ? `${store.who}（改名字）` : '填寫班級座號姓名'), h('button', { onclick: report }, '下載成績'), h('button', { onclick: reset }, '換人使用')),
       h('div', { class: 'row' }, h('a', { class: 'button', href: '#/edit/new' }, '老師出題'), h('button', { onclick: importSet }, '匯入題組檔')),
