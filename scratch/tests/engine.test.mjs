@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { BUILTIN } from '../js/problems.js';
+import { BUILTIN, UNITS } from '../js/problems.js';
 import { runAll, grade, compare, normalize } from '../js/engine.js';
 import { toPython } from '../js/python.js';
 
@@ -11,6 +11,14 @@ const main = (...s) => ({ main: s, procs: [] });
 const val = (e) => runAll(main({ op: 'say', A: e }), '').output;
 
 test('題號不重複', () => assert.equal(new Set(BUILTIN.map((p) => p.id)).size, BUILTIN.length));
+test('每單元 10 題，難度由淺到深', () => {
+  for (const u of UNITS) {
+    const lv = u.problems.map((p) => p.level);
+    assert.equal(lv.length, 10, u.name);
+    assert.deepEqual(lv, [...lv].sort(), u.name);
+    assert.deepEqual([...new Set(lv)], [1, 2, 3], u.name);
+  }
+});
 for (const p of BUILTIN) test(`參考解答：${p.title}`, () => {
   for (const r of grade(p.solution, p.cases)) assert.ok(r.ok, JSON.stringify(r));
 });
